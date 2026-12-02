@@ -35,7 +35,8 @@ class OfflineCacheClient extends http.BaseClient {
   static Future<SecretKey> _loadSecretKey() async {
     String? encoded = await _secureStorage.read(key: _keyName);
     if (encoded == null) {
-      final List<int> bytes = Cryptography.instance.randomBytes(32);
+      final SecretKey generatedKey = await _cipher.newSecretKey();
+      final List<int> bytes = await generatedKey.extractBytes();
       encoded = base64UrlEncode(bytes);
       await _secureStorage.write(key: _keyName, value: encoded);
     }
@@ -51,6 +52,20 @@ class OfflineCacheClient extends http.BaseClient {
     final Directory directory = Directory('${root.path}/offline_api_cache');
     await directory.create(recursive: true);
     return directory;
+  }
+
+  static Future<void> clearCache() async {
+    _secretKeyFuture = null;
+    _directoryFuture = null;
+    try {
+      final Directory directory = await _directory();
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+      await _secureStorage.delete(key: _keyName);
+    } catch (_) {
+      // Best effort; sign-out must still complete.
+    }
   }
 
   String? _cacheId(http.BaseRequest request) {
@@ -179,13 +194,16 @@ class OfflineCacheClient extends http.BaseClient {
     final String? id = _cacheId(request);
     try {
       final http.StreamedResponse network = await _inner.send(request);
-      if (id == null ||
-          network.statusCode != 200 ||
-          network.headers['content-type']?.contains('json') != true) {
-        return network;
-      }
+      if (id == null) return network;
       final http.Response buffered = await http.Response.fromStream(network);
-      unawaited(_writeCache(id, buffered));
+      if (buffered.statusCode >= 500) {
+        final http.StreamedResponse? cached = await _readCache(id, request);
+        if (cached != null) return cached;
+      }
+      if (buffered.statusCode == 200 &&
+          buffered.headers['content-type']?.contains('json') == true) {
+        unawaited(_writeCache(id, buffered));
+      }
       return http.StreamedResponse(
         Stream<List<int>>.value(buffered.bodyBytes),
         buffered.statusCode,
