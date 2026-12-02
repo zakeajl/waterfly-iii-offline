@@ -390,7 +390,16 @@ class FireflyService with ChangeNotifier {
   final Logger log = Logger("Auth.FireflyService");
 
   FireflyService() {
+    OfflineCacheClient.onOfflineCacheHit = _handleOfflineCacheHit;
     log.finest(() => "new FireflyService");
+  }
+
+  void _handleOfflineCacheHit() {
+    if (!_signedIn || _isOfflineSession) return;
+    _isOfflineSession = true;
+    _transStock?.enableOfflineOnly();
+    log.warning('Network request fell back to cached data; app is now read-only');
+    notifyListeners();
   }
 
   Future<AuthCredentials> readStoredCredentials() async {
@@ -578,6 +587,11 @@ class FireflyService with ChangeNotifier {
           );
         }
 
+        if (OfflineCacheClient.didUseCache) {
+          throw StateError(
+            'Full history sync stopped because Firefly III returned cached data.',
+          );
+        }
         final List<TransactionRead> transactions = response.body!.data;
         await offlineTransactionStore.savePage(page, transactions);
         count += transactions.length;
