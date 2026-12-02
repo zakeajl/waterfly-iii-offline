@@ -61,6 +61,9 @@ android {
         release {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                // CI/sideload builds: sign with the standard debug key so Android can install the APK.
+                signingConfig = signingConfigs.getByName("debug")
             }
 
             isMinifyEnabled = true
