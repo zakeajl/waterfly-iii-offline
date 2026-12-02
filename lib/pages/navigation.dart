@@ -185,7 +185,19 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
       builder: (BuildContext context, _) => Scaffold(
         appBar: AppBar(
           title: context.select((NavPageElements n) => n.appBarTitle),
-          actions: context.select((NavPageElements n) => n.appBarActions),
+          actions: <Widget>[
+            if (context.watch<FireflyService>().isOfflineSession)
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Chip(
+                  avatar: Icon(Icons.cloud_off, size: 16),
+                  label: Text('OFFLINE · READ ONLY'),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ...(context.select((NavPageElements n) => n.appBarActions) ??
+                <Widget>[]),
+          ],
         ),
         drawer: context.watch<LayoutProvider>().currentSize >= .medium
             ? null
