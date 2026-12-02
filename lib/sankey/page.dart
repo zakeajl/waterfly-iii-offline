@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:waterflyiii/auth.dart';
+import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 
 import 'chart.dart';
 import 'processor.dart';
@@ -180,7 +181,7 @@ class _SankeyPageState extends State<SankeyPage> {
         _loadedTransactionCount = transactions.length;
       });
     } on FormatException catch (error) {
-      setState(() => _error = error.message);
+      setState(() => _error = error.message.toString());
     } on ArgumentError catch (error) {
       setState(() => _error = error.message?.toString() ?? error.toString());
     } catch (error) {
@@ -239,7 +240,7 @@ class _SankeyPageState extends State<SankeyPage> {
     final SankeyDiagram? diagram = _diagram;
     if (diagram == null) return;
     final String content = switch (format) {
-      'json' => const JsonEncoder.withIndent('  ').convert(diagram.toJson()),
+      'json' => JsonEncoder.withIndent('  ').convert(diagram.toJson()),
       'readable' => _formatReadable(diagram),
       _ => _formatSankeyMatic(diagram),
     };
