@@ -11,6 +11,7 @@ import 'package:waterflyiii/pages/bills.dart';
 import 'package:waterflyiii/pages/categories.dart';
 import 'package:waterflyiii/pages/home.dart';
 import 'package:waterflyiii/pages/settings.dart';
+import 'package:waterflyiii/sankey/page.dart';
 
 final Logger log = Logger("Pages.Navigation");
 
@@ -123,6 +124,12 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
         const BillsPage(),
         const Icon(Icons.receipt_outlined),
         const Icon(Icons.receipt),
+      ),
+      const NavDestination(
+        'Sankey',
+        SankeyPage(),
+        Icon(Icons.account_tree_outlined),
+        Icon(Icons.account_tree),
       ),
       NavDestination(
         S.of(context).generalSettings,
