@@ -126,16 +126,27 @@ class TransStock with ChangeNotifier {
       sourceOfTruth: _listSoT,
     );
     _getSearchStock = Stock<String, TransStockList>(
-      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) {
+      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
-        return api
-            .v1SearchTransactionsGet(
-              xTraceId: query.xTraceId,
-              query: query.query,
-              page: query.page,
-              limit: query.limit,
-            )
-            .then<TransStockList>(_onAPIValue);
+        if (offlineOnly) {
+          return _onOfflineGetValue(
+            query,
+            StateError('Offline session uses the local transaction archive'),
+            searchQuery: query.query,
+          );
+        }
+        try {
+          final Response<TransactionArray> response = await api
+              .v1SearchTransactionsGet(
+                xTraceId: query.xTraceId,
+                query: query.query,
+                page: query.page,
+                limit: query.limit,
+              );
+          return await _onAPIValue(response);
+        } catch (error) {
+          return _onOfflineGetValue(query, error, searchQuery: query.query);
+        }
       }),
       sourceOfTruth: _listSoT,
     );
@@ -157,6 +168,7 @@ class TransStock with ChangeNotifier {
     _getOptions query,
     Object originalError, {
     String? accountId,
+    String? searchQuery,
   }) async {
     final List<TransactionRead> archived =
         await offlineStore.loadAllTransactions(scope: offlineScope);
@@ -177,6 +189,25 @@ class TransStock with ChangeNotifier {
                 split.destinationId == accountId,
           )) {
         return false;
+      }
+      if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+        final String searchableText = splits
+            .map(
+              (TransactionSplit split) => <String>[
+                split.description,
+                split.sourceName ?? '',
+                split.destinationName ?? '',
+                split.categoryName ?? '',
+                split.budgetName ?? '',
+                split.notes ?? '',
+                split.tags?.join(' ') ?? '',
+              ].join(' '),
+            )
+            .join(' ')
+            .toLowerCase();
+        if (!searchableText.contains(searchQuery.trim().toLowerCase())) {
+          return false;
+        }
       }
       final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
         splits.first.date,
