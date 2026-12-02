@@ -124,10 +124,9 @@ class TransStock with ChangeNotifier {
     ) {
       final List<TransactionSplit> splits = transaction.attributes.transactions;
       if (splits.isEmpty) return false;
-      final String rawDate = splits.first.date;
-      final String date = rawDate.length >= 10
-          ? rawDate.substring(0, 10)
-          : rawDate;
+      final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
+        splits.first.date,
+      );
       if (query.start != null && date.compareTo(query.start!) < 0) {
         return false;
       }
