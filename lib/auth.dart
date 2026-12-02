@@ -183,7 +183,8 @@ class APIRequestInterceptor implements Interceptor {
 
   @override
   FutureOr<Response<BodyType>> intercept<BodyType>(Chain<BodyType> chain) {
-    if (readOnly && chain.request.method.toUpperCase() != "GET") {
+    if ((readOnly || OfflineCacheClient.didUseCache) &&
+        chain.request.method.toUpperCase() != "GET") {
       throw StateError(
         "This is an offline read-only session. Reconnect to Firefly III to modify data.",
       );
