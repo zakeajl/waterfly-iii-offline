@@ -24,7 +24,7 @@ class OfflineTransactionStore {
   Future<SecretKey>? _keyFuture;
   Future<Directory>? _rootFuture;
   List<TransactionRead>? _memoryCache;
-  String? _memoryCacheHost;
+  String? _memoryCacheScope;
 
   Future<Directory> _root() {
     return _rootFuture ??= _loadRoot();
@@ -94,7 +94,7 @@ class OfflineTransactionStore {
     }
     await staging.create(recursive: true);
     _memoryCache = null;
-    _memoryCacheHost = null;
+    _memoryCacheScope = null;
   }
 
   /// Saves one page to the staging snapshot.
@@ -114,7 +114,7 @@ class OfflineTransactionStore {
 
   /// Atomically promotes the staged pages to the current offline snapshot.
   Future<void> completeSync({
-    required String host,
+    required String scope,
     required int pageCount,
     required int transactionCount,
   }) async {
@@ -145,7 +145,7 @@ class OfflineTransactionStore {
     }
 
     final Map<String, dynamic> state = <String, dynamic>{
-      'host': host,
+      'scope': scope,
       'pageCount': pageCount,
       'transactionCount': transactionCount,
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
@@ -153,7 +153,7 @@ class OfflineTransactionStore {
     };
     await _secureStorage.write(key: _syncStateKey, value: jsonEncode(state));
     _memoryCache = null;
-    _memoryCacheHost = null;
+    _memoryCacheScope = null;
   }
 
   Future<void> abortSync() async {
@@ -179,14 +179,14 @@ class OfflineTransactionStore {
   /// The decoded list is kept in memory for the lifetime of this store so
   /// paging the offline transaction list does not repeatedly decrypt files.
   Future<List<TransactionRead>> loadAllTransactions({
-    required String host,
+    required String scope,
   }) async {
-    if (_memoryCache != null && _memoryCacheHost == host) {
+    if (_memoryCache != null && _memoryCacheScope == scope) {
       return _memoryCache!;
     }
 
     final Map<String, dynamic>? state = await readSyncState();
-    if (state == null || state['complete'] != true || state['host'] != host) {
+    if (state == null || state['complete'] != true || state['scope'] != scope) {
       return <TransactionRead>[];
     }
 
@@ -217,13 +217,13 @@ class OfflineTransactionStore {
     }
 
     _memoryCache = transactions;
-    _memoryCacheHost = host;
+    _memoryCacheScope = scope;
     return transactions;
   }
 
   Future<void> clear() async {
     _memoryCache = null;
-    _memoryCacheHost = null;
+    _memoryCacheScope = null;
     _keyFuture = null;
     _rootFuture = null;
     try {
