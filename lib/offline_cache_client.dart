@@ -199,7 +199,7 @@ class OfflineCacheClient extends http.BaseClient {
         if (cached != null) return cached;
       }
       if (buffered.statusCode == 200 &&
-          buffered.headers['content-type']?.contains('json') == true) {
+          (buffered.headers['content-type']?.contains('json') ?? false)) {
         await _writeCache(id, buffered);
       }
       return http.StreamedResponse(
