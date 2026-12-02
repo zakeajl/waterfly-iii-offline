@@ -70,10 +70,9 @@ class _SankeyLayout {
     }
     final Map<int, double> throughput = <int, double>{
       for (final SankeyNode node in diagram.nodes)
-        node.id: math.max(
-          incoming[node.id] ?? 0,
-          outgoingFlow[node.id] ?? 0,
-        ).toDouble(),
+        node.id: (incoming[node.id] ?? 0) > (outgoingFlow[node.id] ?? 0)
+            ? (incoming[node.id] ?? 0)
+            : (outgoingFlow[node.id] ?? 0),
     };
 
     final List<int> queue = indegree.entries
