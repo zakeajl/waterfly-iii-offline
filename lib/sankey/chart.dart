@@ -52,9 +52,6 @@ class _SankeyLayout {
     const double columnWidth = 188;
     const double columnGap = 86;
 
-    final Map<int, SankeyNode> byId = <int, SankeyNode>{
-      for (final SankeyNode node in diagram.nodes) node.id: node,
-    };
     final Map<int, int> indegree = <int, int>{
       for (final SankeyNode node in diagram.nodes) node.id: 0,
     };
