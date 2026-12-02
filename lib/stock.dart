@@ -400,12 +400,26 @@ class TransStock with ChangeNotifier {
       if (query.end != null && date.compareTo(query.end!) > 0) {
         return false;
       }
-      if (query.type != null && query.type != .all) {
-        return splits.any(
-          (TransactionSplit split) => split.type.name == query.type!.name,
-        );
+      final String? typeFilter = query.type?.value;
+      if (typeFilter == null || typeFilter == 'all' || typeFilter == 'default') {
+        return true;
       }
-      return true;
+      final Set<String> acceptedTypes = switch (typeFilter) {
+        'withdrawal' || 'withdrawals' || 'expense' => <String>{'withdrawal'},
+        'deposit' || 'deposits' || 'income' => <String>{'deposit'},
+        'transfer' || 'transfers' => <String>{'transfer'},
+        'opening_balance' => <String>{'opening balance'},
+        'reconciliation' => <String>{'reconciliation'},
+        'special' || 'specials' => <String>{
+          'opening balance',
+          'reconciliation',
+        },
+        _ => <String>{typeFilter},
+      };
+      return splits.any(
+        (TransactionSplit split) =>
+            acceptedTypes.contains(split.type.value),
+      );
     }).toList(growable: false);
 
     final int page = query.page ?? 1;
