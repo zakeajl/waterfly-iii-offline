@@ -194,7 +194,7 @@ class SettingsPageState extends State<SettingsPage>
                   : ' · Last sync: ${firefly.lastTransactionSync!.toLocal()}';
               subtitle =
                   '${firefly.syncedTransactionCount} transactions saved offline'
-                  lastSync;
+                  '$lastSync';
             } else if (firefly.transactionSyncError != null) {
               subtitle = 'Sync failed: ${firefly.transactionSyncError}';
             } else {
