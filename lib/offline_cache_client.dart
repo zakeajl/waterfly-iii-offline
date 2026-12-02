@@ -25,8 +25,16 @@ class OfflineCacheClient extends http.BaseClient {
   /// True after any request in the current sign-in flow was served from cache.
   static bool didUseCache = false;
 
+  static void Function()? onOfflineCacheHit;
+
   static void resetCacheUsage() {
     didUseCache = false;
+  }
+
+  static void _markCacheUsed() {
+    if (didUseCache) return;
+    didUseCache = true;
+    onOfflineCacheHit?.call();
   }
 
   static final AesGcm _cipher = AesGcm.with256bits();
@@ -202,7 +210,7 @@ class OfflineCacheClient extends http.BaseClient {
       if (buffered.statusCode >= 500) {
         final http.StreamedResponse? cached = await _readCache(id, request);
         if (cached != null) {
-          didUseCache = true;
+          _markCacheUsed();
           return cached;
         }
       }
@@ -222,7 +230,7 @@ class OfflineCacheClient extends http.BaseClient {
       if (id != null) {
         final http.StreamedResponse? cached = await _readCache(id, request);
         if (cached != null) {
-          didUseCache = true;
+          _markCacheUsed();
           return cached;
         }
       }
