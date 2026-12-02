@@ -122,7 +122,8 @@ class TransStock with ChangeNotifier {
     final List<TransactionRead> filtered = archived.where((
       TransactionRead transaction,
     ) {
-      final List<TransactionSplit> splits = transaction.attributes.transactions;
+      final List<TransactionSplit> splits =
+          transaction.attributes.transactions;
       if (splits.isEmpty) return false;
       final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
         splits.first.date,
@@ -144,7 +145,9 @@ class TransStock with ChangeNotifier {
     final int page = query.page ?? 1;
     final int limit = query.limit ?? 50;
     final int startIndex = (page - 1) * limit;
-    final int endIndex = (startIndex + limit).clamp(0, filtered.length).toInt();
+    final int endIndex = (startIndex + limit)
+        .clamp(0, filtered.length)
+        .toInt();
     final List<TransactionRead> pageItems = startIndex >= filtered.length
         ? <TransactionRead>[]
         : filtered.sublist(startIndex, endIndex);
@@ -158,7 +161,9 @@ class TransStock with ChangeNotifier {
       count: pageItems.length,
       perPage: limit,
       currentPage: page,
-      totalPages: filtered.isEmpty ? 1 : (filtered.length / limit).ceil(),
+      totalPages: filtered.isEmpty
+          ? 1
+          : (filtered.length / limit).ceil(),
     );
     return TransStockList(
       pageItems.map((TransactionRead transaction) => transaction.id).toList(),
