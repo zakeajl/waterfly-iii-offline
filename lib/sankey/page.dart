@@ -110,14 +110,17 @@ class _SankeyPageState extends State<SankeyPage> {
         case 'month':
           _startDate = DateTime(now.year, now.month);
           _endDate = DateTime(now.year, now.month + 1, 0);
+          break;
         case 'year':
           _startDate = DateTime(now.year);
           _endDate = DateTime(now.year, 12, 31);
+          break;
         case 'quarter':
           final int quarter = ((now.month - 1) ~/ 3);
           final int month = quarter * 3 + 1;
           _startDate = DateTime(now.year, month);
           _endDate = DateTime(now.year, month + 3, 0);
+          break;
       }
       _diagram = null;
     });
