@@ -176,12 +176,18 @@ http.Client get httpClient => OfflineCacheClient(
 );
 
 class APIRequestInterceptor implements Interceptor {
-  APIRequestInterceptor(this.headerFunc);
+  APIRequestInterceptor(this.headerFunc, {this.readOnly = false});
 
   final Function() headerFunc;
+  final bool readOnly;
 
   @override
   FutureOr<Response<BodyType>> intercept<BodyType>(Chain<BodyType> chain) {
+    if (readOnly && chain.request.method.toUpperCase() != "GET") {
+      throw StateError(
+        "This is an offline read-only session. Reconnect to Firefly III to modify data.",
+      );
+    }
     log.finest(() => "API query ${chain.request.method} ${chain.request.url}");
     if (chain.request.body != null) {
       log.finest(() => "Query Body: ${chain.request.body}");
@@ -219,8 +225,9 @@ class AuthUser {
   AuthUser._create(
     Uri host,
     String apiKey,
-    Map<String, String>? customHeaders,
-  ) {
+    Map<String, String>? customHeaders, {
+    bool readOnly = false,
+  }) {
     log.config("AuthUser->_create($host)");
     _host = host.replace(pathSegments: <String>[...host.pathSegments, "api"]);
     _apiKey = apiKey;
@@ -229,7 +236,9 @@ class AuthUser {
     _api = FireflyIii.create(
       baseUrl: _host,
       httpClient: httpClient,
-      interceptors: <Interceptor>[APIRequestInterceptor(headers)],
+      interceptors: <Interceptor>[
+        APIRequestInterceptor(headers, readOnly: readOnly),
+      ],
     );
 
     /*_apiV2 = FireflyIiiV2.create(
@@ -480,6 +489,7 @@ class FireflyService with ChangeNotifier {
       Uri.parse(normalizedHost),
       apiKey.strip(),
       customHeaders,
+      readOnly: true,
     );
 
     final dynamic currencyValue = metadata['defaultCurrency'];
