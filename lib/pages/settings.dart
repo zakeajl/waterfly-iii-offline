@@ -191,7 +191,8 @@ class SettingsPageState extends State<SettingsPage>
             } else if (firefly.transactionSyncComplete) {
               final String lastSync = firefly.lastTransactionSync == null
                   ? ''
-                  : ' · Last sync: ${firefly.lastTransactionSync!.toLocal()}';
+                  : ' · Last sync: '
+                    '${firefly.lastTransactionSync!.toLocal()}';
               subtitle =
                   '${firefly.syncedTransactionCount} transactions saved offline'
                   '$lastSync';
@@ -224,8 +225,8 @@ class SettingsPageState extends State<SettingsPage>
                 icon: const Icon(Icons.sync),
                 onPressed:
                     firefly.syncingTransactions || firefly.isOfflineSession
-                    ? null
-                    : () => firefly.syncFullHistory(force: true),
+                        ? null
+                        : () => firefly.syncFullHistory(force: true),
               ),
             );
           },
