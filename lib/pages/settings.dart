@@ -1,5 +1,3 @@
-// ignore_for_file: deprecated_member_use
-
 import 'dart:io';
 
 import 'package:animations/animations.dart';
@@ -191,8 +189,7 @@ class SettingsPageState extends State<SettingsPage>
             } else if (firefly.transactionSyncComplete) {
               final String lastSync = firefly.lastTransactionSync == null
                   ? ''
-                  : ' · Last sync: '
-                    '${firefly.lastTransactionSync!.toLocal()}';
+                  : ' · Last sync: ${firefly.lastTransactionSync!.toLocal()}';
               subtitle =
                   '${firefly.syncedTransactionCount} transactions saved offline'
                   '$lastSync';
@@ -225,8 +222,8 @@ class SettingsPageState extends State<SettingsPage>
                 icon: const Icon(Icons.sync),
                 onPressed:
                     firefly.syncingTransactions || firefly.isOfflineSession
-                        ? null
-                        : () => firefly.syncFullHistory(force: true),
+                    ? null
+                    : () => firefly.syncFullHistory(force: true),
               ),
             );
           },
@@ -320,9 +317,10 @@ class SettingsPageState extends State<SettingsPage>
                     subtitle = S.of(context).settingsNLServiceChecking;
                   }
                   return OpenContainer(
-                    openBuilder:
-                        (BuildContext context, Function closedContainer) =>
-                            const SettingsNotifications(),
+                    openBuilder: (
+                      BuildContext context,
+                      Function closedContainer,
+                    ) => const SettingsNotifications(),
                     openColor: Theme.of(context).cardColor,
                     closedColor: Theme.of(context).cardColor,
                     closedElevation: 0,
