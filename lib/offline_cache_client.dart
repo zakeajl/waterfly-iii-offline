@@ -105,9 +105,9 @@ class OfflineCacheClient extends http.BaseClient {
       final List<int> body = base64Decode(data['body'] as String);
       final Map<String, String> headers =
           (data['headers'] as Map<String, dynamic>).map(
-        (dynamic key, dynamic value) =>
-            MapEntry<String, String>(key as String, value as String),
-      );
+            (dynamic key, dynamic value) =>
+                MapEntry<String, String>(key as String, value as String),
+          );
       // Touch the file so old entries can be evicted first.
       await file.setLastModified(DateTime.now());
       return http.StreamedResponse(
