@@ -330,6 +330,7 @@ class FireflyService with ChangeNotifier {
   bool _isOfflineSession = false;
   bool get isOfflineSession => _isOfflineSession;
   String? _offlineScope;
+  String? get offlineScope => _offlineScope;
 
   bool _syncingTransactions = false;
   bool get syncingTransactions => _syncingTransactions;
