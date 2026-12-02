@@ -31,6 +31,7 @@ class TransStock with ChangeNotifier {
   final FireflyIii api;
   final OfflineTransactionStore offlineStore;
   final String host;
+  final bool offlineOnly;
 
   late Stock<String, TransactionRead> _singleStock;
 
@@ -47,6 +48,7 @@ class TransStock with ChangeNotifier {
     this.api, {
     required this.offlineStore,
     required this.host,
+    this.offlineOnly = false,
   }) {
     _singleStock = Stock<String, TransactionRead>(
       fetcher: Fetcher.ofFuture<String, TransactionRead>(
@@ -59,6 +61,12 @@ class TransStock with ChangeNotifier {
     _getStock = Stock<String, TransStockList>(
       fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
+        if (offlineOnly) {
+          return _onOfflineGetValue(
+            query,
+            StateError('Offline session uses the local transaction archive'),
+          );
+        }
         try {
           final Response<TransactionArray> response = await api
               .v1TransactionsGet(
