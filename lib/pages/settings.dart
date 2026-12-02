@@ -186,11 +186,15 @@ class SettingsPageState extends State<SettingsPage>
             String subtitle;
             if (firefly.syncingTransactions) {
               subtitle =
-                  'Downloading history: ${firefly.syncedTransactionCount} transactions';
+                  'Downloading history: '
+                  '${firefly.syncedTransactionCount} transactions';
             } else if (firefly.transactionSyncComplete) {
+              final String lastSync = firefly.lastTransactionSync == null
+                  ? ''
+                  : ' · Last sync: ${firefly.lastTransactionSync!.toLocal()}';
               subtitle =
                   '${firefly.syncedTransactionCount} transactions saved offline'
-                  '${firefly.lastTransactionSync == null ? '' : ' · Last sync: ${firefly.lastTransactionSync!.toLocal()}'}';
+                  lastSync;
             } else if (firefly.transactionSyncError != null) {
               subtitle = 'Sync failed: ${firefly.transactionSyncError}';
             } else {
@@ -218,7 +222,8 @@ class SettingsPageState extends State<SettingsPage>
               trailing: IconButton(
                 tooltip: 'Download complete history',
                 icon: const Icon(Icons.sync),
-                onPressed: firefly.syncingTransactions || firefly.isOfflineSession
+                onPressed:
+                    firefly.syncingTransactions || firefly.isOfflineSession
                     ? null
                     : () => firefly.syncFullHistory(force: true),
               ),
