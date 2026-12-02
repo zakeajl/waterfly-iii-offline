@@ -13,6 +13,171 @@ import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.s
     show TransactionTypeFilter;
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 
+
+class _OfflineSearch {
+  _OfflineSearch();
+
+  DateTime? dateAfter;
+  DateTime? dateBefore;
+  String? accountId;
+  String? currency;
+  String? category;
+  String? budget;
+  String? bill;
+  bool noCategory = false;
+  bool noBudget = false;
+  bool noBill = false;
+  final List<String> tags = <String>[];
+  String freeText = '';
+
+  static _OfflineSearch parse(String input) {
+    final _OfflineSearch result = _OfflineSearch();
+    final StringBuffer remaining = StringBuffer();
+    int offset = 0;
+    final RegExp expression = RegExp(
+      r'([a-z_]+):(?:"([^"]*)"|(\\S+))',
+      caseSensitive: false,
+    );
+    for (final RegExpMatch match in expression.allMatches(input)) {
+      remaining.write(input.substring(offset, match.start));
+      offset = match.end;
+      final String key = match.group(1)!.toLowerCase();
+      final String value = (match.group(2) ?? match.group(3) ?? '').trim();
+      switch (key) {
+        case 'date_after':
+          result.dateAfter = DateTime.tryParse(value);
+          break;
+        case 'date_before':
+          if (value.toLowerCase() == 'today') {
+            final DateTime today = DateTime.now();
+            result.dateBefore = DateTime(today.year, today.month, today.day)
+                .subtract(const Duration(days: 1));
+          } else {
+            result.dateBefore = DateTime.tryParse(value);
+          }
+          break;
+        case 'account_id':
+          result.accountId = value;
+          break;
+        case 'currency_is':
+          result.currency = value.toUpperCase();
+          break;
+        case 'category_is':
+          result.category = value;
+          break;
+        case 'has_no_category':
+          result.noCategory = value.toLowerCase() == 'true';
+          break;
+        case 'budget_is':
+          result.budget = value;
+          break;
+        case 'has_no_budget':
+          result.noBudget = value.toLowerCase() == 'true';
+          break;
+        case 'bill_is':
+          result.bill = value;
+          break;
+        case 'has_no_bill':
+          result.noBill = value.toLowerCase() == 'true';
+          break;
+        case 'tag_is':
+          result.tags.add(value);
+          break;
+        default:
+          remaining.write(match.group(0));
+      }
+      remaining.write(' ');
+    }
+    remaining.write(input.substring(offset));
+    result.freeText = remaining.toString().trim().toLowerCase();
+    return result;
+  }
+
+  bool matches(List<TransactionSplit> splits) {
+    if (splits.isEmpty) return false;
+    final DateTime date = DateTime(
+      splits.first.date.year,
+      splits.first.date.month,
+      splits.first.date.day,
+    );
+    if (dateAfter != null && date.isBefore(dateAfter!)) return false;
+    if (dateBefore != null && date.isAfter(dateBefore!)) return false;
+
+    if (accountId != null &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.sourceId == accountId || split.destinationId == accountId,
+        )) {
+      return false;
+    }
+    if (currency != null &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.currencyCode?.toUpperCase() == currency,
+        )) {
+      return false;
+    }
+    if (category != null &&
+        !splits.any((TransactionSplit split) => split.categoryName == category)) {
+      return false;
+    }
+    if (noCategory &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.categoryName == null || split.categoryName!.isEmpty,
+        )) {
+      return false;
+    }
+    if (budget != null &&
+        !splits.any((TransactionSplit split) => split.budgetName == budget)) {
+      return false;
+    }
+    if (noBudget &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.budgetName == null || split.budgetName!.isEmpty,
+        )) {
+      return false;
+    }
+    if (bill != null &&
+        !splits.any((TransactionSplit split) => split.billName == bill)) {
+      return false;
+    }
+    if (noBill &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.billName == null || split.billName!.isEmpty,
+        )) {
+      return false;
+    }
+    if (tags.isNotEmpty) {
+      final Set<String> transactionTags = splits
+          .expand((TransactionSplit split) => split.tags ?? const <String>[])
+          .toSet();
+      if (!transactionTags.containsAll(tags)) return false;
+    }
+    if (freeText.isNotEmpty) {
+      final String searchable = splits
+          .map(
+            (TransactionSplit split) => <String>[
+              split.description,
+              split.sourceName ?? '',
+              split.destinationName ?? '',
+              split.categoryName ?? '',
+              split.budgetName ?? '',
+              split.billName ?? '',
+              split.notes ?? '',
+              split.tags?.join(' ') ?? '',
+            ].join(' '),
+          )
+          .join(' ')
+          .toLowerCase();
+      if (!searchable.contains(freeText)) return false;
+    }
+    return true;
+  }
+}
+
 class TransStockRead {
   final List<TransactionRead> data;
   final Meta$Pagination? pagination;
@@ -190,25 +355,12 @@ class TransStock with ChangeNotifier {
           )) {
         return false;
       }
-      if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-        final String searchableText = splits
-            .map(
-              (TransactionSplit split) => <String>[
-                split.description,
-                split.sourceName ?? '',
-                split.destinationName ?? '',
-                split.categoryName ?? '',
-                split.budgetName ?? '',
-                split.notes ?? '',
-                split.tags?.join(' ') ?? '',
-              ].join(' '),
-            )
-            .join(' ')
-            .toLowerCase();
-        if (!searchableText.contains(searchQuery.trim().toLowerCase())) {
-          return false;
-        }
-      }
+      final _OfflineSearch? search = searchQuery == null ||
+              searchQuery.trim().isEmpty
+          ? null
+          : _OfflineSearch.parse(searchQuery);
+      if (search != null && !search.matches(splits)) return false;
+
       final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
         splits.first.date,
       );
