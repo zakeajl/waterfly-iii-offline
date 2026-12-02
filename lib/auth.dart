@@ -18,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:waterflyiii/offline_cache_client.dart';
+import 'package:waterflyiii/offline_transaction_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:version/version.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
@@ -318,6 +319,30 @@ class FireflyService with ChangeNotifier {
   TransStock? _transStock;
   TransStock? get transStock => _transStock;
 
+  final OfflineTransactionStore offlineTransactionStore =
+      OfflineTransactionStore();
+
+  bool _isOfflineSession = false;
+  bool get isOfflineSession => _isOfflineSession;
+
+  bool _syncingTransactions = false;
+  bool get syncingTransactions => _syncingTransactions;
+
+  double _transactionSyncProgress = 0;
+  double get transactionSyncProgress => _transactionSyncProgress;
+
+  int _syncedTransactionCount = 0;
+  int get syncedTransactionCount => _syncedTransactionCount;
+
+  bool _transactionSyncComplete = false;
+  bool get transactionSyncComplete => _transactionSyncComplete;
+
+  DateTime? _lastTransactionSync;
+  DateTime? get lastTransactionSync => _lastTransactionSync;
+
+  String? _transactionSyncError;
+  String? get transactionSyncError => _transactionSyncError;
+
   bool get hasApi => (_currentUser?.api != null) ? true : false;
   FireflyIii get api {
     if (_currentUser?.api == null) {
@@ -376,6 +401,25 @@ class FireflyService with ChangeNotifier {
       await signIn(apiHost, apiKey, customHeadersRaw: customHeadersRaw);
       return true;
     } catch (e) {
+      if (_isNetworkUnavailable(e)) {
+        try {
+          final bool restored = await _restoreOfflineSession(
+            apiHost,
+            apiKey,
+            customHeadersRaw: customHeadersRaw,
+          );
+          if (restored) {
+            log.info("Restored the last session from local offline data");
+            return true;
+          }
+        } catch (restoreError, stackTrace) {
+          log.warning(
+            "Unable to restore offline session",
+            restoreError,
+            stackTrace,
+          );
+        }
+      }
       _storageSignInException = e;
       log.finest(() => "notify FireflyService->signInFromStorage");
       notifyListeners();
@@ -383,12 +427,185 @@ class FireflyService with ChangeNotifier {
     }
   }
 
+  bool _isNetworkUnavailable(Object error) {
+    if (error is SocketException ||
+        error is HandshakeException ||
+        error is HttpException ||
+        error is TimeoutException ||
+        error is http.ClientException) {
+      return true;
+    }
+    if (error is AuthErrorStatusCode) {
+      return error.code >= 500;
+    }
+    final String description = error.toString().toLowerCase();
+    return description.contains("socketexception") ||
+        description.contains("handshakeexception") ||
+        description.contains("connection refused") ||
+        description.contains("connection reset") ||
+        description.contains("failed host lookup") ||
+        description.contains("network is unreachable") ||
+        description.contains("timed out");
+  }
+
+  Future<bool> _restoreOfflineSession(
+    String host,
+    String apiKey, {
+    String? customHeadersRaw,
+  }) async {
+    final String? encoded = await storage.read(
+      key: 'offline_session_metadata_v1',
+    );
+    if (encoded == null) return false;
+
+    final Map<String, dynamic> metadata =
+        jsonDecode(encoded) as Map<String, dynamic>;
+    final String normalizedHost = host.strip().rightStrip('/');
+    if (metadata['host'] != normalizedHost) return false;
+
+    final Map<String, String> customHeaders = parseCustomHeaders(
+      customHeadersRaw ?? "",
+    );
+    final AuthUser localUser = AuthUser._create(
+      Uri.parse(normalizedHost),
+      apiKey.strip(),
+      customHeaders,
+    );
+
+    final dynamic currencyValue = metadata['defaultCurrency'];
+    if (currencyValue is! Map) return false;
+    final String? timezone = metadata['timezone'] as String?;
+    final String? version = metadata['apiVersion'] as String?;
+    if (timezone == null || version == null) return false;
+
+    _currentUser = localUser;
+    defaultCurrency = CurrencyRead.fromJson(
+      Map<String, dynamic>.from(currencyValue),
+    );
+    _apiVersion = Version.parse(version);
+    tzHandler = TimeZoneHandler(timezone);
+    _transStock = TransStock(
+      localUser.api,
+      offlineStore: offlineTransactionStore,
+      host: normalizedHost,
+    );
+    _signedIn = true;
+    _isOfflineSession = true;
+    _storageSignInException = null;
+
+    final Map<String, dynamic>? syncState =
+        await offlineTransactionStore.readSyncState();
+    _transactionSyncComplete =
+        syncState?['complete'] == true && syncState?['host'] == normalizedHost;
+    _syncedTransactionCount =
+        _transactionSyncComplete ? (syncState?['transactionCount'] as int? ?? 0) : 0;
+    _lastTransactionSync = _transactionSyncComplete
+        ? DateTime.tryParse(syncState?['lastSyncAt'] as String? ?? '')
+        : null;
+
+    log.finest(() => "notify FireflyService->_restoreOfflineSession");
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> syncFullHistory({bool force = false}) async {
+    if (!_signedIn || _isOfflineSession || _syncingTransactions) return;
+
+    final String syncHost = _lastTriedHost ?? _currentUser!.host.toString();
+    final Map<String, dynamic>? existing =
+        await offlineTransactionStore.readSyncState();
+    if (!force &&
+        existing?['complete'] == true &&
+        existing?['host'] == syncHost) {
+      _transactionSyncComplete = true;
+      _syncedTransactionCount = existing?['transactionCount'] as int? ?? 0;
+      _lastTransactionSync = DateTime.tryParse(
+        existing?['lastSyncAt'] as String? ?? '',
+      );
+      notifyListeners();
+      return;
+    }
+
+    const int pageSize = 100;
+    _syncingTransactions = true;
+    _transactionSyncComplete = false;
+    _transactionSyncProgress = 0;
+    _syncedTransactionCount = 0;
+    _transactionSyncError = null;
+    notifyListeners();
+
+    try {
+      await offlineTransactionStore.beginSync();
+      int page = 1;
+      int totalPages = 1;
+      int count = 0;
+
+      while (page <= totalPages) {
+        final Response<TransactionArray> response = await api
+            .v1TransactionsGet(page: page, limit: pageSize, type: .all);
+        if (!response.isSuccessful || response.body == null) {
+          throw Exception(
+            "Unable to download transaction page $page: ${response.error}",
+          );
+        }
+
+        final List<TransactionRead> transactions = response.body!.data;
+        await offlineTransactionStore.savePage(page, transactions);
+        count += transactions.length;
+
+        final Meta$Pagination? pagination =
+            response.body!.meta.pagination;
+        if (pagination?.totalPages != null) {
+          totalPages = pagination!.totalPages!;
+        } else if (transactions.length < pageSize) {
+          totalPages = page;
+        } else {
+          totalPages = page + 1;
+        }
+        if (transactions.isEmpty) totalPages = page;
+
+        _syncedTransactionCount = count;
+        _transactionSyncProgress = totalPages == 0
+            ? 1
+            : (page / totalPages).clamp(0.0, 1.0);
+        notifyListeners();
+
+        if (page >= totalPages) break;
+        page++;
+      }
+
+      await offlineTransactionStore.completeSync(
+        host: syncHost,
+        pageCount: page,
+        transactionCount: count,
+      );
+      _transactionSyncComplete = true;
+      _lastTransactionSync = DateTime.now();
+      _transactionSyncProgress = 1;
+      _syncedTransactionCount = count;
+      log.info("Offline transaction history saved: $count transactions");
+    } catch (error, stackTrace) {
+      await offlineTransactionStore.abortSync();
+      _transactionSyncError = error.toString();
+      log.warning("Full transaction history sync failed", error, stackTrace);
+    } finally {
+      _syncingTransactions = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> signOut() async {
     log.config("FireflyService->signOut()");
     _currentUser = null;
     _signedIn = false;
+    _isOfflineSession = false;
+    _syncingTransactions = false;
+    _transactionSyncComplete = false;
+    _syncedTransactionCount = 0;
+    _lastTransactionSync = null;
     _storageSignInException = null;
     await storage.deleteAll();
+    await offlineTransactionStore.clear();
     await OfflineCacheClient.clearCache();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
@@ -447,13 +664,15 @@ class FireflyService with ChangeNotifier {
       ],
     );
     late TimeZoneHandler nextTzHandler;
+    late String serverTimezone;
     try {
       final http.Response response = await client.get(
         tzUri,
         headers: nextUser.headers(),
       );
       final APITZReply reply = .fromJson(json.decode(response.body));
-      nextTzHandler = TimeZoneHandler(reply.data.value);
+      serverTimezone = reply.data.value;
+      nextTzHandler = TimeZoneHandler(serverTimezone);
     } finally {
       client.close();
     }
@@ -463,7 +682,12 @@ class FireflyService with ChangeNotifier {
     _apiVersion = nextApiVersion;
     tzHandler = nextTzHandler;
     _signedIn = true;
-    _transStock = TransStock(nextUser.api);
+    _isOfflineSession = false;
+    _transStock = TransStock(
+      nextUser.api,
+      offlineStore: offlineTransactionStore,
+      host: host,
+    );
     log.finest(() => "notify FireflyService->signIn");
     notifyListeners();
 
@@ -474,8 +698,20 @@ class FireflyService with ChangeNotifier {
         key: 'api_headers',
         value: encodeCustomHeaders(customHeaders),
       );
+    } else {
+      await storage.delete(key: 'api_headers');
     }
+    await storage.write(
+      key: 'offline_session_metadata_v1',
+      value: jsonEncode(<String, dynamic>{
+        'host': host,
+        'apiVersion': nextApiVersion.toString(),
+        'defaultCurrency': nextDefaultCurrency.toJson(),
+        'timezone': serverTimezone,
+      }),
+    );
 
+    unawaited(syncFullHistory());
     return true;
   }
 }
