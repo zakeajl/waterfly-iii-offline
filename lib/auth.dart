@@ -512,20 +512,6 @@ class FireflyService with ChangeNotifier {
     if (!_signedIn || _isOfflineSession || _syncingTransactions) return;
 
     final String syncHost = _lastTriedHost ?? _currentUser!.host.toString();
-    final Map<String, dynamic>? existing =
-        await offlineTransactionStore.readSyncState();
-    if (!force &&
-        existing?['complete'] == true &&
-        existing?['host'] == syncHost) {
-      _transactionSyncComplete = true;
-      _syncedTransactionCount = existing?['transactionCount'] as int? ?? 0;
-      _lastTransactionSync = DateTime.tryParse(
-        existing?['lastSyncAt'] as String? ?? '',
-      );
-      notifyListeners();
-      return;
-    }
-
     const int pageSize = 100;
     _syncingTransactions = true;
     _transactionSyncComplete = false;
@@ -535,6 +521,21 @@ class FireflyService with ChangeNotifier {
     notifyListeners();
 
     try {
+      final Map<String, dynamic>? existing =
+          await offlineTransactionStore.readSyncState();
+      if (!force &&
+          existing?['complete'] == true &&
+          existing?['host'] == syncHost) {
+        _transactionSyncComplete = true;
+        _syncedTransactionCount =
+            existing?['transactionCount'] as int? ?? 0;
+        _lastTransactionSync = DateTime.tryParse(
+          existing?['lastSyncAt'] as String? ?? '',
+        );
+        _transactionSyncProgress = 1;
+        return;
+      }
+
       await offlineTransactionStore.beginSync();
       int page = 1;
       int totalPages = 1;
@@ -635,9 +636,15 @@ class FireflyService with ChangeNotifier {
     );
     final Response<CurrencySingle> currencyInfo = await nextUser.api
         .v1CurrenciesPrimaryGet();
+    if (!currencyInfo.isSuccessful || currencyInfo.body == null) {
+      throw AuthErrorStatusCode(currencyInfo.statusCode);
+    }
     final CurrencyRead nextDefaultCurrency = currencyInfo.body!.data;
 
     final Response<SystemInfo> about = await nextUser.api.v1AboutGet();
+    if (!about.isSuccessful || about.body == null) {
+      throw AuthErrorStatusCode(about.statusCode);
+    }
     late Version nextApiVersion;
     try {
       String apiVersionStr = about.body?.data?.apiVersion ?? "";
@@ -670,6 +677,9 @@ class FireflyService with ChangeNotifier {
         tzUri,
         headers: nextUser.headers(),
       );
+      if (response.statusCode != HttpStatus.ok) {
+        throw AuthErrorStatusCode(response.statusCode);
+      }
       final APITZReply reply = .fromJson(json.decode(response.body));
       serverTimezone = reply.data.value;
       nextTzHandler = TimeZoneHandler(serverTimezone);
