@@ -98,19 +98,30 @@ class TransStock with ChangeNotifier {
       sourceOfTruth: _listSoT,
     );
     _getAccountStock = Stock<String, TransStockList>(
-      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) {
+      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
-        return api
-            .v1AccountsIdTransactionsGet(
-              xTraceId: query.xTraceId,
-              id: query.id,
-              page: query.page,
-              limit: query.limit,
-              start: query.start,
-              end: query.end,
-              type: query.type,
-            )
-            .then<TransStockList>(_onAPIValue);
+        if (offlineOnly) {
+          return _onOfflineGetValue(
+            query,
+            StateError('Offline session uses the local transaction archive'),
+            accountId: query.id,
+          );
+        }
+        try {
+          final Response<TransactionArray> response = await api
+              .v1AccountsIdTransactionsGet(
+                xTraceId: query.xTraceId,
+                id: query.id!,
+                page: query.page,
+                limit: query.limit,
+                start: query.start,
+                end: query.end,
+                type: query.type,
+              );
+          return await _onAPIValue(response);
+        } catch (error) {
+          return _onOfflineGetValue(query, error, accountId: query.id);
+        }
       }),
       sourceOfTruth: _listSoT,
     );
@@ -144,8 +155,9 @@ class TransStock with ChangeNotifier {
 
   Future<TransStockList> _onOfflineGetValue(
     _getOptions query,
-    Object originalError,
-  ) async {
+    Object originalError, {
+    String? accountId,
+  }) async {
     final List<TransactionRead> archived =
         await offlineStore.loadAllTransactions(scope: offlineScope);
     if (archived.isEmpty) {
@@ -158,6 +170,14 @@ class TransStock with ChangeNotifier {
       final List<TransactionSplit> splits =
           transaction.attributes.transactions;
       if (splits.isEmpty) return false;
+      if (accountId != null &&
+          !splits.any(
+            (TransactionSplit split) =>
+                split.sourceId == accountId ||
+                split.destinationId == accountId,
+          )) {
+        return false;
+      }
       final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
         splits.first.date,
       );
