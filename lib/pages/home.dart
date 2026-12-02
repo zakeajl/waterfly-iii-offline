@@ -42,6 +42,7 @@ class HomePageState extends State<HomePage>
 
   late TabController _tabController;
   late Widget _newTransactionFab;
+  bool _lastOfflineSession = false;
 
   final PageActions _actions = PageActions();
 
@@ -105,6 +106,13 @@ class HomePageState extends State<HomePage>
   @override
   Widget build(BuildContext context) {
     log.finest(() => "build(tab: ${_tabController.index})");
+    final bool offline = context.watch<FireflyService>().isOfflineSession;
+    if (offline != _lastOfflineSession) {
+      _lastOfflineSession = offline;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleTabChange();
+      });
+    }
     return ChangeNotifierProvider<PageActions>.value(
       value: _actions,
       child: TabBarView(controller: _tabController, children: tabPages),
