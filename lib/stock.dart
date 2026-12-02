@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stock/stock.dart';
 import 'package:waterflyiii/extensions.dart';
+import 'package:waterflyiii/offline_transaction_store.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart'
     as enums
     show TransactionTypeFilter;
@@ -28,6 +29,8 @@ class TransStockList {
 
 class TransStock with ChangeNotifier {
   final FireflyIii api;
+  final OfflineTransactionStore offlineStore;
+  final String host;
 
   late Stock<String, TransactionRead> _singleStock;
 
@@ -40,7 +43,11 @@ class TransStock with ChangeNotifier {
   final CachedSourceOfTruth<String, TransStockList> _listSoT =
       CachedSourceOfTruth<String, TransStockList>();
 
-  TransStock(this.api) {
+  TransStock(
+    this.api, {
+    required this.offlineStore,
+    required this.host,
+  }) {
     _singleStock = Stock<String, TransactionRead>(
       fetcher: Fetcher.ofFuture<String, TransactionRead>(
         (String id) => api
@@ -50,18 +57,22 @@ class TransStock with ChangeNotifier {
       sourceOfTruth: _singleSoT,
     );
     _getStock = Stock<String, TransStockList>(
-      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) {
+      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
-        return api
-            .v1TransactionsGet(
-              xTraceId: query.xTraceId,
-              page: query.page,
-              limit: query.limit,
-              start: query.start,
-              end: query.end,
-              type: query.type,
-            )
-            .then<TransStockList>(_onAPIValue);
+        try {
+          final Response<TransactionArray> response = await api
+              .v1TransactionsGet(
+                xTraceId: query.xTraceId,
+                page: query.page,
+                limit: query.limit,
+                start: query.start,
+                end: query.end,
+                type: query.type,
+              );
+          return await _onAPIValue(response);
+        } catch (error) {
+          return _onOfflineGetValue(query, error);
+        }
       }),
       sourceOfTruth: _listSoT,
     );
@@ -95,6 +106,64 @@ class TransStock with ChangeNotifier {
             .then<TransStockList>(_onAPIValue);
       }),
       sourceOfTruth: _listSoT,
+    );
+  }
+
+  Future<TransStockList> _onOfflineGetValue(
+    _getOptions query,
+    Object originalError,
+  ) async {
+    final List<TransactionRead> archived =
+        await offlineStore.loadAllTransactions(host: host);
+    if (archived.isEmpty) {
+      throw originalError;
+    }
+
+    final List<TransactionRead> filtered = archived.where((
+      TransactionRead transaction,
+    ) {
+      final List<TransactionSplit> splits = transaction.attributes.transactions;
+      if (splits.isEmpty) return false;
+      final String rawDate = splits.first.date;
+      final String date = rawDate.length >= 10
+          ? rawDate.substring(0, 10)
+          : rawDate;
+      if (query.start != null && date.compareTo(query.start!) < 0) {
+        return false;
+      }
+      if (query.end != null && date.compareTo(query.end!) > 0) {
+        return false;
+      }
+      if (query.type != null && query.type != .all) {
+        return splits.any(
+          (TransactionSplit split) => split.type.name == query.type!.name,
+        );
+      }
+      return true;
+    }).toList(growable: false);
+
+    final int page = query.page ?? 1;
+    final int limit = query.limit ?? 50;
+    final int startIndex = (page - 1) * limit;
+    final int endIndex = (startIndex + limit).clamp(0, filtered.length);
+    final List<TransactionRead> pageItems = startIndex >= filtered.length
+        ? <TransactionRead>[]
+        : filtered.sublist(startIndex, endIndex);
+
+    for (final TransactionRead transaction in pageItems) {
+      await _singleSoT.write(transaction.id, transaction);
+    }
+
+    final Meta$Pagination pagination = Meta$Pagination(
+      total: filtered.length,
+      count: pageItems.length,
+      perPage: limit,
+      currentPage: page,
+      totalPages: (filtered.length / limit).ceil(),
+    );
+    return TransStockList(
+      pageItems.map((TransactionRead transaction) => transaction.id).toList(),
+      pagination,
     );
   }
 
