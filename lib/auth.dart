@@ -516,24 +516,24 @@ class FireflyService with ChangeNotifier {
     final String syncHost = _lastTriedHost ?? _currentUser!.host.toString();
     const int pageSize = 100;
     _syncingTransactions = true;
-    _transactionSyncComplete = false;
     _transactionSyncProgress = 0;
-    _syncedTransactionCount = 0;
     _transactionSyncError = null;
     notifyListeners();
 
     try {
       final Map<String, dynamic>? existing =
           await offlineTransactionStore.readSyncState();
-      if (!force &&
-          existing?['complete'] == true &&
-          existing?['host'] == syncHost) {
-        _transactionSyncComplete = true;
-        _syncedTransactionCount =
-            existing?['transactionCount'] as int? ?? 0;
-        _lastTransactionSync = DateTime.tryParse(
-          existing?['lastSyncAt'] as String? ?? '',
-        );
+      final bool hasCompleteSnapshot =
+          existing?['complete'] == true && existing?['host'] == syncHost;
+      _transactionSyncComplete = hasCompleteSnapshot;
+      _syncedTransactionCount = hasCompleteSnapshot
+          ? (existing?['transactionCount'] as int? ?? 0)
+          : 0;
+      _lastTransactionSync = hasCompleteSnapshot
+          ? DateTime.tryParse(existing?['lastSyncAt'] as String? ?? '')
+          : null;
+
+      if (!force && hasCompleteSnapshot) {
         _transactionSyncProgress = 1;
         return;
       }
