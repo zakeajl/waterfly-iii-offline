@@ -17,6 +17,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:waterflyiii/offline_cache_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:version/version.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
@@ -158,17 +159,19 @@ class AuthCredentials {
   final String? customHeadersRaw;
 }
 
-http.Client get httpClient => Platform.isAndroid
-    ? CronetClient.fromCronetEngine(
-        CronetEngine.build(cacheMode: .memory, cacheMaxSize: 2 * 1024 * 1024),
-        closeEngine: false,
-      )
-    : Platform.isIOS
-    ? CupertinoClient.fromSessionConfiguration(
-        URLSessionConfiguration.ephemeralSessionConfiguration()
-          ..cache = URLCache.withCapacity(memoryCapacity: 2 * 1024 * 1024),
-      )
-    : http.Client();
+http.Client get httpClient => OfflineCacheClient(
+  Platform.isAndroid
+      ? CronetClient.fromCronetEngine(
+          CronetEngine.build(cacheMode: .memory, cacheMaxSize: 2 * 1024 * 1024),
+          closeEngine: false,
+        )
+      : Platform.isIOS
+      ? CupertinoClient.fromSessionConfiguration(
+          URLSessionConfiguration.ephemeralSessionConfiguration()
+            ..cache = URLCache.withCapacity(memoryCapacity: 2 * 1024 * 1024),
+        )
+      : http.Client(),
+);
 
 class APIRequestInterceptor implements Interceptor {
   APIRequestInterceptor(this.headerFunc);
