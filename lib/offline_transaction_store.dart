@@ -205,11 +205,12 @@ class OfflineTransactionStore {
     final List<TransactionRead> transactions = <TransactionRead>[];
     for (final File page in pages) {
       final List<int> clearBytes = await _readEncrypted(page);
-      final List<dynamic> decoded = jsonDecode(utf8.decode(clearBytes)) as List<dynamic>;
+      final List<dynamic> decoded =
+          jsonDecode(utf8.decode(clearBytes)) as List<dynamic>;
       transactions.addAll(
         decoded.map(
           (dynamic row) => TransactionRead.fromJson(
-            Map<String, dynamic>.from(row as Map),
+            Map<String, dynamic>.from(row as Map<dynamic, dynamic>),
           ),
         ),
       );
