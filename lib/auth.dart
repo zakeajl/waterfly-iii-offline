@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:chopper/chopper.dart'
     show
         Chain,
@@ -196,6 +197,10 @@ class APIRequestInterceptor implements Interceptor {
   }
 }
 
+String _createOfflineScope(String host, String apiKey) {
+  return sha256.convert(utf8.encode('$host\n$apiKey')).toString();
+}
+
 class AuthUser {
   late Uri _host;
   late String _apiKey;
@@ -324,6 +329,7 @@ class FireflyService with ChangeNotifier {
 
   bool _isOfflineSession = false;
   bool get isOfflineSession => _isOfflineSession;
+  String? _offlineScope;
 
   bool _syncingTransactions = false;
   bool get syncingTransactions => _syncingTransactions;
@@ -461,7 +467,10 @@ class FireflyService with ChangeNotifier {
     final Map<String, dynamic> metadata =
         jsonDecode(encoded) as Map<String, dynamic>;
     final String normalizedHost = host.strip().rightStrip('/');
-    if (metadata['host'] != normalizedHost) return false;
+    final String scope = _createOfflineScope(normalizedHost, apiKey.strip());
+    if (metadata['host'] != normalizedHost || metadata['scope'] != scope) {
+      return false;
+    }
 
     final Map<String, String> customHeaders = parseCustomHeaders(
       customHeadersRaw ?? "",
@@ -487,17 +496,18 @@ class FireflyService with ChangeNotifier {
     _transStock = TransStock(
       localUser.api,
       offlineStore: offlineTransactionStore,
-      host: normalizedHost,
+      offlineScope: scope,
       offlineOnly: true,
     );
     _signedIn = true;
     _isOfflineSession = true;
+    _offlineScope = scope;
     _storageSignInException = null;
 
     final Map<String, dynamic>? syncState =
         await offlineTransactionStore.readSyncState();
     _transactionSyncComplete =
-        syncState?['complete'] == true && syncState?['host'] == normalizedHost;
+        syncState?['complete'] == true && syncState?['scope'] == scope;
     _syncedTransactionCount = _transactionSyncComplete
         ? (syncState?['transactionCount'] as int? ?? 0)
         : 0;
@@ -513,7 +523,8 @@ class FireflyService with ChangeNotifier {
   Future<void> syncFullHistory({bool force = false}) async {
     if (!_signedIn || _isOfflineSession || _syncingTransactions) return;
 
-    final String syncHost = _lastTriedHost ?? _currentUser!.host.toString();
+    final String syncScope = _offlineScope!;
+
     const int pageSize = 100;
     _syncingTransactions = true;
     _transactionSyncProgress = 0;
@@ -524,7 +535,7 @@ class FireflyService with ChangeNotifier {
       final Map<String, dynamic>? existing =
           await offlineTransactionStore.readSyncState();
       final bool hasCompleteSnapshot =
-          existing?['complete'] == true && existing?['host'] == syncHost;
+          existing?['complete'] == true && existing?['scope'] == syncScope;
       _transactionSyncComplete = hasCompleteSnapshot;
       _syncedTransactionCount = hasCompleteSnapshot
           ? (existing?['transactionCount'] as int? ?? 0)
@@ -578,7 +589,7 @@ class FireflyService with ChangeNotifier {
       }
 
       await offlineTransactionStore.completeSync(
-        host: syncHost,
+        scope: syncScope,
         pageCount: page,
         transactionCount: count,
       );
@@ -602,6 +613,7 @@ class FireflyService with ChangeNotifier {
     _currentUser = null;
     _signedIn = false;
     _isOfflineSession = false;
+    _offlineScope = null;
     _syncingTransactions = false;
     _transactionSyncComplete = false;
     _syncedTransactionCount = 0;
@@ -627,6 +639,7 @@ class FireflyService with ChangeNotifier {
     apiKey = apiKey.strip();
 
     _lastTriedHost = host;
+    final String offlineScope = _createOfflineScope(host, apiKey);
     final Map<String, String> customHeaders = parseCustomHeaders(
       customHeadersRaw ?? "",
     );
@@ -695,10 +708,11 @@ class FireflyService with ChangeNotifier {
     tzHandler = nextTzHandler;
     _signedIn = true;
     _isOfflineSession = false;
+    _offlineScope = offlineScope;
     _transStock = TransStock(
       nextUser.api,
       offlineStore: offlineTransactionStore,
-      host: host,
+      offlineScope: offlineScope,
     );
     log.finest(() => "notify FireflyService->signIn");
     notifyListeners();
@@ -717,6 +731,7 @@ class FireflyService with ChangeNotifier {
       key: 'offline_session_metadata_v1',
       value: jsonEncode(<String, dynamic>{
         'host': host,
+        'scope': offlineScope,
         'apiVersion': nextApiVersion.toString(),
         'defaultCurrency': nextDefaultCurrency.toJson(),
         'timezone': serverTimezone,
