@@ -1,6 +1,7 @@
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:waterflyiii/auth.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/pages/home/balance.dart';
 import 'package:waterflyiii/pages/home/main.dart';
@@ -83,9 +84,9 @@ class HomePageState extends State<HomePage>
   void _handleTabChange() {
     if (!_tabController.indexIsChanging) {
       log.finer(() => "_handleTabChange(${_tabController.index})");
-      context.read<NavPageElements>().fab = (_tabController.index < 2)
-          ? _newTransactionFab
-          : null;
+      final bool readOnly = context.read<FireflyService>().isOfflineSession;
+      context.read<NavPageElements>().fab =
+          !readOnly && _tabController.index < 2 ? _newTransactionFab : null;
       context.read<NavPageElements>().appBarActions = _actions.get(
         tabPages[_tabController.index].key ?? const Key(''),
       );
