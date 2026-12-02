@@ -651,6 +651,7 @@ class FireflyService with ChangeNotifier {
     _storageSignInException = null;
     await storage.deleteAll();
     await offlineTransactionStore.clear();
+    OfflineCacheClient.resetCacheUsage();
     await OfflineCacheClient.clearCache();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
