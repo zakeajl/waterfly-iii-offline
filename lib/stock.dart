@@ -30,7 +30,7 @@ class TransStockList {
 class TransStock with ChangeNotifier {
   final FireflyIii api;
   final OfflineTransactionStore offlineStore;
-  final String host;
+  final String offlineScope;
   final bool offlineOnly;
 
   late Stock<String, TransactionRead> _singleStock;
@@ -47,7 +47,7 @@ class TransStock with ChangeNotifier {
   TransStock(
     this.api, {
     required this.offlineStore,
-    required this.host,
+    required this.offlineScope,
     this.offlineOnly = false,
   }) {
     _singleStock = Stock<String, TransactionRead>(
@@ -122,7 +122,7 @@ class TransStock with ChangeNotifier {
     Object originalError,
   ) async {
     final List<TransactionRead> archived =
-        await offlineStore.loadAllTransactions(host: host);
+        await offlineStore.loadAllTransactions(scope: offlineScope);
     if (archived.isEmpty) {
       throw originalError;
     }
