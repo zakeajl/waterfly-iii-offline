@@ -35,7 +35,7 @@ class _OfflineSearch {
     final StringBuffer remaining = StringBuffer();
     int offset = 0;
     final RegExp expression = RegExp(
-      r'([a-z_]+):(?:"([^"]*)"|(\\S+))',
+      r'([a-z_]+):(?:"([^"]*)"|(\S+))',
       caseSensitive: false,
     );
     for (final RegExpMatch match in expression.allMatches(input)) {
@@ -50,8 +50,7 @@ class _OfflineSearch {
         case 'date_before':
           if (value.toLowerCase() == 'today') {
             final DateTime today = DateTime.now();
-            result.dateBefore = DateTime(today.year, today.month, today.day)
-                .subtract(const Duration(days: 1));
+            result.dateBefore = DateTime(today.year, today.month, today.day);
           } else {
             result.dateBefore = DateTime.tryParse(value);
           }
@@ -341,6 +340,10 @@ class TransStock with ChangeNotifier {
       throw originalError;
     }
 
+    final _OfflineSearch? search = searchQuery == null ||
+            searchQuery.trim().isEmpty
+        ? null
+        : _OfflineSearch.parse(searchQuery);
     final List<TransactionRead> filtered = archived.where((
       TransactionRead transaction,
     ) {
@@ -355,10 +358,6 @@ class TransStock with ChangeNotifier {
           )) {
         return false;
       }
-      final _OfflineSearch? search = searchQuery == null ||
-              searchQuery.trim().isEmpty
-          ? null
-          : _OfflineSearch.parse(searchQuery);
       if (search != null && !search.matches(splits)) return false;
 
       final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
