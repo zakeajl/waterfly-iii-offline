@@ -88,10 +88,9 @@ class _SankeyLayout {
       final int source = queue[cursor++];
       visited.add(source);
       for (final int target in outgoing[source] ?? const <int>[]) {
-        layers[target] = math.max(
-          layers[target] ?? 0,
-          (layers[source] ?? 0) + 1,
-        );
+        layers[target] = math
+            .max(layers[target] ?? 0, (layers[source] ?? 0) + 1)
+            .toInt();
         indegree[target] = (indegree[target] ?? 1) - 1;
         if (indegree[target] == 0) queue.add(target);
       }
@@ -148,7 +147,10 @@ class _SankeyLayout {
       final double naturalTotal = column.fold<double>(
         0,
         (double sum, SankeyNode node) =>
-            sum + math.max(minHeight, (throughput[node.id] ?? 0) * scaled),
+            sum +
+                math
+                    .max(minHeight, (throughput[node.id] ?? 0) * scaled)
+                    .toDouble(),
       );
       final double factor = naturalTotal > availableHeight
           ? availableHeight / naturalTotal
@@ -207,7 +209,8 @@ class _SankeyPainter extends CustomPainter {
     };
     final double maxFlow = diagram.links.fold<double>(
       0,
-      (double value, SankeyLink link) => math.max(value, link.value),
+      (double value, SankeyLink link) =>
+          value > link.value ? value : link.value,
     );
     final double maxWidth = math.max(1.0, maxFlow).toDouble();
 
