@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:intl/intl.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart'
     as enums;
@@ -508,8 +506,24 @@ class SankeyProcessor {
 
   String _mostCommonCurrency(List<TransactionRead> transactions) {
     final Map<String, int> counts = <String, int>{};
+    final DateTime start = DateTime(
+      options.startDate.year,
+      options.startDate.month,
+      options.startDate.day,
+    );
+    final DateTime end = DateTime(
+      options.endDate.year,
+      options.endDate.month,
+      options.endDate.day,
+    );
     for (final TransactionRead transaction in transactions) {
       for (final TransactionSplit split in transaction.attributes.transactions) {
+        final DateTime date = DateTime(
+          split.date.year,
+          split.date.month,
+          split.date.day,
+        );
+        if (date.isBefore(start) || date.isAfter(end)) continue;
         final String currency = _currency(split);
         counts[currency] = (counts[currency] ?? 0) + 1;
       }
