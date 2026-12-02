@@ -94,8 +94,9 @@ class OfflineCacheClient extends http.BaseClient {
           jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final List<int> nonce = base64Decode(envelope['nonce'] as String);
       final List<int> mac = base64Decode(envelope['mac'] as String);
-      final List<int> cipherText =
-          base64Decode(envelope['ciphertext'] as String);
+      final List<int> cipherText = base64Decode(
+        envelope['ciphertext'] as String,
+      );
       final List<int> clearText = await _cipher.decrypt(
         SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
         secretKey: await _secretKey(),
@@ -123,10 +124,7 @@ class OfflineCacheClient extends http.BaseClient {
     }
   }
 
-  Future<void> _writeCache(
-    String id,
-    http.Response response,
-  ) async {
+  Future<void> _writeCache(String id, http.Response response) async {
     if (response.statusCode != 200 ||
         response.bodyBytes.length > _maxEntryBytes ||
         !(response.headers['content-type']?.contains('json') ?? false) ||
