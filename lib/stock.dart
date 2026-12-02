@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stock/stock.dart';
 import 'package:waterflyiii/extensions.dart';
+import 'package:waterflyiii/offline_cache_client.dart';
 import 'package:waterflyiii/offline_transaction_store.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart'
     as enums
@@ -195,7 +196,7 @@ class TransStock with ChangeNotifier {
   final FireflyIii api;
   final OfflineTransactionStore offlineStore;
   final String offlineScope;
-  final bool offlineOnly;
+  bool offlineOnly;
 
   late Stock<String, TransactionRead> _singleStock;
 
@@ -228,6 +229,12 @@ class TransStock with ChangeNotifier {
           if (!response.isSuccessful || response.body == null) {
             throw StateError('Unable to load transaction $id');
           }
+          if (OfflineCacheClient.didUseCache) {
+            return _offlineTransactionById(
+              id,
+              StateError('Offline session uses the local transaction archive'),
+            );
+          }
           return response.body!.data;
         } catch (error) {
           return _offlineTransactionById(id, error);
@@ -254,6 +261,12 @@ class TransStock with ChangeNotifier {
                 end: query.end,
                 type: query.type,
               );
+          if (OfflineCacheClient.didUseCache) {
+            return _onOfflineGetValue(
+              query,
+              StateError('Offline session uses the local transaction archive'),
+            );
+          }
           return await _onAPIValue(response);
         } catch (error) {
           return _onOfflineGetValue(query, error);
@@ -282,6 +295,13 @@ class TransStock with ChangeNotifier {
                 end: query.end,
                 type: query.type,
               );
+          if (OfflineCacheClient.didUseCache) {
+            return _onOfflineGetValue(
+              query,
+              StateError('Offline session uses the local transaction archive'),
+              accountId: query.id,
+            );
+          }
           return await _onAPIValue(response);
         } catch (error) {
           return _onOfflineGetValue(query, error, accountId: query.id);
@@ -307,6 +327,13 @@ class TransStock with ChangeNotifier {
                 page: query.page,
                 limit: query.limit,
               );
+          if (OfflineCacheClient.didUseCache) {
+            return _onOfflineGetValue(
+              query,
+              StateError('Offline session uses the local transaction archive'),
+              searchQuery: query.query,
+            );
+          }
           return await _onAPIValue(response);
         } catch (error) {
           return _onOfflineGetValue(query, error, searchQuery: query.query);
@@ -314,6 +341,10 @@ class TransStock with ChangeNotifier {
       }),
       sourceOfTruth: _listSoT,
     );
+  }
+
+  void enableOfflineOnly() {
+    offlineOnly = true;
   }
 
   Future<TransactionRead> _offlineTransactionById(
