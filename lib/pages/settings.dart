@@ -180,6 +180,51 @@ class SettingsPageState extends State<SettingsPage>
             );
           },
         ),
+        // Complete, encrypted local copy of the Firefly III transaction history.
+        Consumer<FireflyService>(
+          builder: (BuildContext context, FireflyService firefly, _) {
+            String subtitle;
+            if (firefly.syncingTransactions) {
+              subtitle =
+                  'Downloading history: ${firefly.syncedTransactionCount} transactions';
+            } else if (firefly.transactionSyncComplete) {
+              subtitle =
+                  '${firefly.syncedTransactionCount} transactions saved offline'
+                  '${firefly.lastTransactionSync == null ? '' : ' · Last sync: ${firefly.lastTransactionSync!.toLocal()}'}';
+            } else if (firefly.transactionSyncError != null) {
+              subtitle = 'Sync failed: ${firefly.transactionSyncError}';
+            } else {
+              subtitle = 'Download all transactions for offline access';
+            }
+
+            return ListTile(
+              title: const Text('Offline transaction history'),
+              subtitle: Column(
+                crossAxisAlignment: .start,
+                mainAxisSize: .min,
+                children: <Widget>[
+                  Text(subtitle),
+                  if (firefly.syncingTransactions) ...<Widget>[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: firefly.transactionSyncProgress,
+                    ),
+                  ],
+                ],
+              ),
+              leading: const CircleAvatar(
+                child: Icon(Icons.download_for_offline_outlined),
+              ),
+              trailing: IconButton(
+                tooltip: 'Download complete history',
+                icon: const Icon(Icons.sync),
+                onPressed: firefly.syncingTransactions || firefly.isOfflineSession
+                    ? null
+                    : () => firefly.syncFullHistory(force: true),
+              ),
+            );
+          },
+        ),
         // Server Timezone
         SwitchListTile.adaptive(
           title: Text(S.of(context).settingsUseServerTimezone),
