@@ -165,10 +165,13 @@ class SankeyProcessor {
         switch (split.type) {
           case enums.TransactionTypeProperty.withdrawal:
             _processWithdrawal(split);
+            break;
           case enums.TransactionTypeProperty.deposit:
             _processDeposit(split);
+            break;
           case enums.TransactionTypeProperty.transfer:
             if (options.withAssets) _processTransfer(split);
+            break;
           default:
             // Opening balances, reconciliations and unknown types are omitted,
             // matching the upstream Sankey processor.
@@ -588,12 +591,14 @@ class SankeyProcessor {
               '[OTHER ACCOUNTS] (+)',
               SankeyNodeType.revenue,
             );
+            break;
           case SankeyNodeType.expense:
             mapping[node.id] = addOther(
               'expense',
               '[OTHER ACCOUNTS] (-)',
               SankeyNodeType.expense,
             );
+            break;
           case SankeyNodeType.category:
             final bool income = node.name.contains(' (+)');
             mapping[node.id] = addOther(
