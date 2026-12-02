@@ -51,11 +51,24 @@ class TransStock with ChangeNotifier {
     this.offlineOnly = false,
   }) {
     _singleStock = Stock<String, TransactionRead>(
-      fetcher: Fetcher.ofFuture<String, TransactionRead>(
-        (String id) => api
-            .v1TransactionsIdGet(id: id)
-            .then((Response<TransactionSingle> value) => value.body!.data),
-      ),
+      fetcher: Fetcher.ofFuture<String, TransactionRead>((String id) async {
+        if (offlineOnly) {
+          return _offlineTransactionById(
+            id,
+            StateError('Offline session uses the local transaction archive'),
+          );
+        }
+        try {
+          final Response<TransactionSingle> response =
+              await api.v1TransactionsIdGet(id: id);
+          if (!response.isSuccessful || response.body == null) {
+            throw StateError('Unable to load transaction $id');
+          }
+          return response.body!.data;
+        } catch (error) {
+          return _offlineTransactionById(id, error);
+        }
+      }),
       sourceOfTruth: _singleSoT,
     );
     _getStock = Stock<String, TransStockList>(
@@ -115,6 +128,18 @@ class TransStock with ChangeNotifier {
       }),
       sourceOfTruth: _listSoT,
     );
+  }
+
+  Future<TransactionRead> _offlineTransactionById(
+    String id,
+    Object originalError,
+  ) async {
+    final List<TransactionRead> archived =
+        await offlineStore.loadAllTransactions(scope: offlineScope);
+    for (final TransactionRead transaction in archived) {
+      if (transaction.id == id) return transaction;
+    }
+    throw originalError;
   }
 
   Future<TransStockList> _onOfflineGetValue(
