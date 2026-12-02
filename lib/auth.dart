@@ -488,6 +488,7 @@ class FireflyService with ChangeNotifier {
       localUser.api,
       offlineStore: offlineTransactionStore,
       host: normalizedHost,
+      offlineOnly: true,
     );
     _signedIn = true;
     _isOfflineSession = true;
