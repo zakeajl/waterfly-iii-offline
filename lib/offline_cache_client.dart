@@ -22,6 +22,13 @@ class OfflineCacheClient extends http.BaseClient {
   static const int _maxEntryBytes = 5 * 1024 * 1024;
   static const int _maxCacheBytes = 50 * 1024 * 1024;
 
+  /// True after any request in the current sign-in flow was served from cache.
+  static bool didUseCache = false;
+
+  static void resetCacheUsage() {
+    didUseCache = false;
+  }
+
   static final AesGcm _cipher = AesGcm.with256bits();
   static Future<SecretKey>? _secretKeyFuture;
   static Future<Directory>? _directoryFuture;
@@ -194,7 +201,10 @@ class OfflineCacheClient extends http.BaseClient {
       final http.Response buffered = await http.Response.fromStream(network);
       if (buffered.statusCode >= 500) {
         final http.StreamedResponse? cached = await _readCache(id, request);
-        if (cached != null) return cached;
+        if (cached != null) {
+          didUseCache = true;
+          return cached;
+        }
       }
       if (buffered.statusCode == 200 &&
           (buffered.headers['content-type']?.contains('json') ?? false)) {
@@ -211,7 +221,10 @@ class OfflineCacheClient extends http.BaseClient {
     } catch (_) {
       if (id != null) {
         final http.StreamedResponse? cached = await _readCache(id, request);
-        if (cached != null) return cached;
+        if (cached != null) {
+          didUseCache = true;
+          return cached;
+        }
       }
       rethrow;
     }
