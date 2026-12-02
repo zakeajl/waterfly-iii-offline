@@ -26,3 +26,4 @@ jobs:
           lib/sankey/page.dart
           lib/sankey/chart.dart
           lib/sankey/processor.dart
+          test/sankey/processor_test.dart
