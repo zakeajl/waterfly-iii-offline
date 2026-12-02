@@ -497,8 +497,9 @@ class FireflyService with ChangeNotifier {
         await offlineTransactionStore.readSyncState();
     _transactionSyncComplete =
         syncState?['complete'] == true && syncState?['host'] == normalizedHost;
-    _syncedTransactionCount =
-        _transactionSyncComplete ? (syncState?['transactionCount'] as int? ?? 0) : 0;
+    _syncedTransactionCount = _transactionSyncComplete
+        ? (syncState?['transactionCount'] as int? ?? 0)
+        : 0;
     _lastTransactionSync = _transactionSyncComplete
         ? DateTime.tryParse(syncState?['lastSyncAt'] as String? ?? '')
         : null;
