@@ -95,7 +95,7 @@ void main() {
         isTrue,
       );
       expect(nodes.containsKey('Home'), isTrue);
-      expect(nodes.containsKey('Housing (-)'), isTrue);
+      expect(nodes.containsKey('Housing'), isTrue);
     });
 
     test('supports account nodes and excludes transfers unless assets enabled', () {
