@@ -59,18 +59,22 @@ class _SankeyLayout {
       for (final SankeyNode node in diagram.nodes) node.id: 0,
     };
     final Map<int, List<int>> outgoing = <int, List<int>>{};
-    final Map<int, double> throughput = <int, double>{};
+    final Map<int, double> incoming = <int, double>{};
+    final Map<int, double> outgoingFlow = <int, double>{};
     for (final SankeyLink link in diagram.links) {
       indegree[link.target] = (indegree[link.target] ?? 0) + 1;
       outgoing.putIfAbsent(link.source, () => <int>[]).add(link.target);
-      throughput[link.source] =
-          (throughput[link.source] ?? 0) + link.value;
-      throughput[link.target] =
-          (throughput[link.target] ?? 0) + link.value;
+      outgoingFlow[link.source] =
+          (outgoingFlow[link.source] ?? 0) + link.value;
+      incoming[link.target] = (incoming[link.target] ?? 0) + link.value;
     }
-    for (final SankeyNode node in diagram.nodes) {
-      throughput[node.id] = (throughput[node.id] ?? 0) / 2;
-    }
+    final Map<int, double> throughput = <int, double>{
+      for (final SankeyNode node in diagram.nodes)
+        node.id: math.max(
+          incoming[node.id] ?? 0,
+          outgoingFlow[node.id] ?? 0,
+        ).toDouble(),
+    };
 
     final List<int> queue = indegree.entries
         .where((MapEntry<int, int> entry) => entry.value == 0)
@@ -107,7 +111,10 @@ class _SankeyLayout {
       };
     }
 
-    final int maxLayer = layers.values.fold<int>(0, math.max);
+    final int maxLayer = layers.values.fold<int>(
+      0,
+      (int a, int b) => a > b ? a : b,
+    );
     final Map<int, List<SankeyNode>> columns = <int, List<SankeyNode>>{};
     for (final SankeyNode node in diagram.nodes) {
       columns.putIfAbsent(layers[node.id] ?? 0, () => <SankeyNode>[]).add(node);
@@ -119,12 +126,11 @@ class _SankeyLayout {
         (SankeyNode a, SankeyNode b) =>
             (throughput[b.id] ?? 0).compareTo(throughput[a.id] ?? 0),
       );
-      maxColumnNodes = math.max(maxColumnNodes, column.length);
+      maxColumnNodes = math.max(maxColumnNodes, column.length).toInt();
     }
-    final double height = math.max(
-      520,
-      top + bottom + maxColumnNodes * 48.0,
-    );
+    final double height = math
+        .max(520.0, top + bottom + maxColumnNodes * 48.0)
+        .toDouble();
     final double width =
         left * 2 + (maxLayer + 1) * columnWidth + maxLayer * columnGap;
     final double availableHeight = height - top - bottom;
@@ -137,10 +143,9 @@ class _SankeyLayout {
         (double sum, SankeyNode node) => sum + (throughput[node.id] ?? 0),
       );
       final double scaled = total <= 0 ? 0 : availableHeight / total;
-      final double minHeight = math.min(
-        30,
-        availableHeight / math.max(1, column.length),
-      );
+      final double minHeight = math
+          .min(30.0, availableHeight / math.max(1, column.length))
+          .toDouble();
       final double naturalTotal = column.fold<double>(
         0,
         (double sum, SankeyNode node) =>
@@ -154,7 +159,8 @@ class _SankeyLayout {
 
       for (final SankeyNode node in column) {
         final double nodeHeight =
-            math.max(minHeight, (throughput[node.id] ?? 0) * scaled) * factor;
+            math.max(minHeight, (throughput[node.id] ?? 0) * scaled).toDouble() *
+            factor;
         final double x =
             left + entry.key * (columnWidth + columnGap);
         positions[node.id] = Rect.fromLTWH(
@@ -204,7 +210,7 @@ class _SankeyPainter extends CustomPainter {
       0,
       (double value, SankeyLink link) => math.max(value, link.value),
     );
-    final double maxWidth = math.max(1, maxFlow);
+    final double maxWidth = math.max(1.0, maxFlow).toDouble();
 
     // Draw links first so node blocks sit above the flow ribbons.
     for (final SankeyLink link in diagram.links) {
@@ -232,7 +238,10 @@ class _SankeyPainter extends CustomPainter {
         ..color = _nodeColor(sourceNode.type).withValues(alpha: 0.28)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = math.max(1.4, (link.value / maxWidth) * 26);
+        ..strokeWidth = math.max(
+          1.4,
+          (link.value / maxWidth) * 26,
+        ).toDouble();
       canvas.drawPath(path, paint);
     }
 
