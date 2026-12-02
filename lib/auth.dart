@@ -179,7 +179,7 @@ class APIRequestInterceptor implements Interceptor {
   APIRequestInterceptor(this.headerFunc, {this.readOnly = false});
 
   final Function() headerFunc;
-  final bool readOnly;
+  bool readOnly;
 
   @override
   FutureOr<Response<BodyType>> intercept<BodyType>(Chain<BodyType> chain) {
@@ -212,6 +212,7 @@ class AuthUser {
   late String _apiKey;
   late FireflyIii _api;
   late Map<String, String> _customHeaders;
+  late APIRequestInterceptor _apiInterceptor;
 
   //late FireflyIiiV2 _apiV2;
 
@@ -233,12 +234,11 @@ class AuthUser {
     _apiKey = apiKey;
     _customHeaders = customHeaders ?? const <String, String>{};
 
+    _apiInterceptor = APIRequestInterceptor(headers, readOnly: readOnly);
     _api = FireflyIii.create(
       baseUrl: _host,
       httpClient: httpClient,
-      interceptors: <Interceptor>[
-        APIRequestInterceptor(headers, readOnly: readOnly),
-      ],
+      interceptors: <Interceptor>[_apiInterceptor],
     );
 
     /*_apiV2 = FireflyIiiV2.create(
@@ -246,6 +246,10 @@ class AuthUser {
       httpClient: httpClient,
       interceptors: <Interceptor>[APIRequestInterceptor(headers)],
     );*/
+  }
+
+  void enforceReadOnly() {
+    _apiInterceptor.readOnly = true;
   }
 
   Map<String, String> headers() {
@@ -650,6 +654,7 @@ class FireflyService with ChangeNotifier {
     apiKey = apiKey.strip();
 
     _lastTriedHost = host;
+    OfflineCacheClient.resetCacheUsage();
     final String offlineScope = _createOfflineScope(host, apiKey);
     final Map<String, String> customHeaders = parseCustomHeaders(
       customHeadersRaw ?? "",
@@ -717,13 +722,19 @@ class FireflyService with ChangeNotifier {
     defaultCurrency = nextDefaultCurrency;
     _apiVersion = nextApiVersion;
     tzHandler = nextTzHandler;
+    final bool usedCachedResponses = OfflineCacheClient.didUseCache;
+    if (usedCachedResponses) {
+      nextUser.enforceReadOnly();
+      log.warning('Sign-in used cached API responses; entering offline read-only mode');
+    }
     _signedIn = true;
-    _isOfflineSession = false;
+    _isOfflineSession = usedCachedResponses;
     _offlineScope = offlineScope;
     _transStock = TransStock(
       nextUser.api,
       offlineStore: offlineTransactionStore,
       offlineScope: offlineScope,
+      offlineOnly: usedCachedResponses,
     );
     log.finest(() => "notify FireflyService->signIn");
     notifyListeners();
