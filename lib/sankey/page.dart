@@ -861,10 +861,23 @@ class _SankeyPageState extends State<SankeyPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    final Color pageColor = Theme.of(context).scaffoldBackgroundColor;
+    final Brightness iconBrightness =
+        Theme.of(context).brightness == Brightness.dark
+        ? Brightness.light
+        : Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        systemNavigationBarColor: pageColor,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: iconBrightness,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: pageColor,
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
         children: <Widget>[
           // Keep the web-generation action at the top of the page.
           Card(
@@ -1144,7 +1157,9 @@ class _SankeyPageState extends State<SankeyPage> {
               ),
             ),
           ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
