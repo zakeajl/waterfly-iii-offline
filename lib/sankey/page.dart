@@ -712,7 +712,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       _loadingFilters
                           ? 'Loading filters…'
                           : _loading
-                              ? 'Preparing diagram…'
+                          ? 'Preparing diagram…'
                           : 'Generate in SankeyMATIC',
                     ),
                   ),
