@@ -22,6 +22,8 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.50.1
+      - name: Resolve dependencies
+        run: flutter pub get
       - name: Format Sankey Dart files
         run: dart format lib/sankey/page.dart lib/sankey/chart.dart
       - name: Commit formatting
