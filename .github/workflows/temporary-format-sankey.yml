@@ -1,0 +1,43 @@
+name: Temporary Sankey formatter
+
+on:
+  push:
+    branches:
+      - feature/offline-read-cache
+
+permissions:
+  contents: write
+
+jobs:
+  format-sankey:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feature/offline-read-cache
+      - name: Read Flutter version
+        id: flutter_version
+        shell: bash
+        run: echo "VERSION=$(cat fastlane/metadata/android/flutter-version.txt)" >> "$GITHUB_OUTPUT"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter_version.outputs.VERSION }}
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Format Sankey files
+        run: dart format lib/sankey/page.dart lib/sankey/processor.dart
+      - name: Commit formatted source
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lib/sankey/page.dart lib/sankey/processor.dart
+          if git diff --cached --quiet; then
+            echo "Sankey files are already formatted."
+            exit 0
+          fi
+          git commit -m "Format Sankey page using project lint rules"
+          git push origin HEAD:feature/offline-read-cache
