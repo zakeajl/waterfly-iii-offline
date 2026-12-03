@@ -178,7 +178,6 @@ class _SankeyPageState extends State<SankeyPage> {
           _endDate = DateTime(now.year, month + 3, 0);
           break;
       }
-      _diagram = null;
       _status = null;
     });
   }
@@ -338,32 +337,6 @@ class _SankeyPageState extends State<SankeyPage> {
       if (source == null || target == null) continue;
       out.writeln(
         '${source.name} [${link.value.toStringAsFixed(2)}] ${target.name}',
-      );
-    }
-    return out.toString();
-  }
-
-  String _formatReadable(SankeyDiagram diagram) {
-    final Map<int, SankeyNode> nodes = <int, SankeyNode>{
-      for (final SankeyNode node in diagram.nodes) node.id: node,
-    };
-    final StringBuffer out = StringBuffer()
-      ..writeln('Firefly III Sankey Diagram')
-      ..writeln('Period: ${diagram.startDate} to ${diagram.endDate}')
-      ..writeln('Currency: ${diagram.currency}')
-      ..writeln('Transactions scanned: $_loadedTransactionCount')
-      ..writeln()
-      ..writeln('Nodes (${diagram.nodes.length}):');
-    for (final SankeyNode node in diagram.nodes) {
-      out.writeln('  [${node.id}] ${node.name} (${node.type.name})');
-    }
-    out
-      ..writeln()
-      ..writeln('Flows (${diagram.links.length}):');
-    for (final SankeyLink link in diagram.links) {
-      out.writeln(
-        '  ${nodes[link.source]?.name} -> ${nodes[link.target]?.name}: '
-        '${link.value.toStringAsFixed(2)} ${link.currency}',
       );
     }
     return out.toString();
@@ -592,7 +565,6 @@ class _SankeyPageState extends State<SankeyPage> {
                     value: _withAssets,
                     onChanged: (bool value) => setState(() {
                       _withAssets = value;
-                      _diagram = null;
                     }),
                   ),
                   SwitchListTile(
@@ -601,7 +573,6 @@ class _SankeyPageState extends State<SankeyPage> {
                     value: _includeCategories,
                     onChanged: (bool value) => setState(() {
                       _includeCategories = value;
-                      _diagram = null;
                     }),
                   ),
                   SwitchListTile(
@@ -610,7 +581,6 @@ class _SankeyPageState extends State<SankeyPage> {
                     value: _includeBudgets,
                     onChanged: (bool value) => setState(() {
                       _includeBudgets = value;
-                      _diagram = null;
                     }),
                   ),
                   ExpansionTile(
