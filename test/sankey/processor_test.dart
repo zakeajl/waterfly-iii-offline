@@ -83,13 +83,13 @@ void main() {
         diagram.links.any(
           (SankeyLink link) =>
               nodes.values
-                  .firstWhere((SankeyNode node) => node.id == link.source)
-                  .name ==
-              'Salary (+)' &&
+                      .firstWhere((SankeyNode node) => node.id == link.source)
+                      .name ==
+                  'Salary (+)' &&
               nodes.values
-                  .firstWhere((SankeyNode node) => node.id == link.target)
-                  .name ==
-              'All Funds' &&
+                      .firstWhere((SankeyNode node) => node.id == link.target)
+                      .name ==
+                  'All Funds' &&
               link.value == 250,
         ),
         isTrue,
@@ -98,66 +98,61 @@ void main() {
       expect(nodes.containsKey('Housing'), isTrue);
     });
 
-    test('supports account nodes and excludes transfers unless assets enabled', () {
-      final List<TransactionRead> history = <TransactionRead>[
-        _transaction(
-          id: '1',
-          type: enums.TransactionTypeProperty.deposit,
-          amount: '120',
-          description: 'Pay',
-          date: DateTime(2026, 12, 2),
-          sourceName: 'Employer',
-          destinationName: 'Current account',
-          categoryName: 'Income',
-        ),
-        _transaction(
-          id: '2',
-          type: enums.TransactionTypeProperty.transfer,
-          amount: '40',
-          description: 'Savings transfer',
-          date: DateTime(2026, 12, 3),
-          sourceName: 'Current account',
-          destinationName: 'Savings',
-        ),
-      ];
+    test(
+      'supports account nodes and excludes transfers unless assets enabled',
+      () {
+        final List<TransactionRead> history = <TransactionRead>[
+          _transaction(
+            id: '1',
+            type: enums.TransactionTypeProperty.deposit,
+            amount: '120',
+            description: 'Pay',
+            date: DateTime(2026, 12, 2),
+            sourceName: 'Employer',
+            destinationName: 'Current account',
+            categoryName: 'Income',
+          ),
+          _transaction(
+            id: '2',
+            type: enums.TransactionTypeProperty.transfer,
+            amount: '40',
+            description: 'Savings transfer',
+            date: DateTime(2026, 12, 3),
+            sourceName: 'Current account',
+            destinationName: 'Savings',
+          ),
+        ];
 
-      final SankeyDiagram withoutAssets = SankeyProcessor(
-        SankeyOptions(
-          startDate: start,
-          endDate: end,
-          withAccounts: true,
-        ),
-      ).processTransactions(history);
-      expect(withoutAssets.links, hasLength(2));
-      expect(
-        withoutAssets.nodes.any(
-          (SankeyNode node) => node.name == 'Employer',
-        ),
-        isTrue,
-      );
+        final SankeyDiagram withoutAssets = SankeyProcessor(
+          SankeyOptions(startDate: start, endDate: end, withAccounts: true),
+        ).processTransactions(history);
+        expect(withoutAssets.links, hasLength(2));
+        expect(
+          withoutAssets.nodes.any((SankeyNode node) => node.name == 'Employer'),
+          isTrue,
+        );
 
-      final SankeyDiagram withAssets = SankeyProcessor(
-        SankeyOptions(
-          startDate: start,
-          endDate: end,
-          withAccounts: true,
-          withAssets: true,
-        ),
-      ).processTransactions(history);
-      expect(withAssets.links, hasLength(3));
-      expect(
-        withAssets.nodes.any(
-          (SankeyNode node) => node.name == 'Current account (+)',
-        ),
-        isTrue,
-      );
-      expect(
-        withAssets.nodes.any(
-          (SankeyNode node) => node.name == 'Savings (-)',
-        ),
-        isTrue,
-      );
-    });
+        final SankeyDiagram withAssets = SankeyProcessor(
+          SankeyOptions(
+            startDate: start,
+            endDate: end,
+            withAccounts: true,
+            withAssets: true,
+          ),
+        ).processTransactions(history);
+        expect(withAssets.links, hasLength(3));
+        expect(
+          withAssets.nodes.any(
+            (SankeyNode node) => node.name == 'Current account (+)',
+          ),
+          isTrue,
+        );
+        expect(
+          withAssets.nodes.any((SankeyNode node) => node.name == 'Savings (-)'),
+          isTrue,
+        );
+      },
+    );
 
     test('applies date, transaction amount and tag filters', () {
       final List<TransactionRead> history = <TransactionRead>[

@@ -132,7 +132,9 @@ class _SankeyPageState extends State<SankeyPage> {
     final FireflyService firefly = context.read<FireflyService>();
     final String? scope = firefly.offlineScope;
     if (scope == null) {
-      setState(() => _error = 'No authenticated Firefly III account is loaded.');
+      setState(
+        () => _error = 'No authenticated Firefly III account is loaded.',
+      );
       return;
     }
 
@@ -141,16 +143,14 @@ class _SankeyPageState extends State<SankeyPage> {
       _error = null;
     });
     try {
-      final List<TransactionRead> transactions =
-          await firefly.offlineTransactionStore.loadAllTransactions(
-        scope: scope,
-      );
+      final List<TransactionRead> transactions = await firefly
+          .offlineTransactionStore
+          .loadAllTransactions(scope: scope);
       if (transactions.isEmpty) {
         setState(() {
           _diagram = null;
           _loadedTransactionCount = 0;
-          _error =
-              'No local transaction history is available yet. Connect to Firefly III and download the full history in Settings.';
+          _error = 'No local transaction history is available yet. Connect to Firefly III and download the full history in Settings.';
         });
         return;
       }
@@ -172,9 +172,8 @@ class _SankeyPageState extends State<SankeyPage> {
         minAccountGroupingAmount: _number(_groupAccounts),
         minCategoryGroupingAmount: _number(_groupCategories),
       );
-      final SankeyDiagram diagram = SankeyProcessor(
-        options,
-      ).processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(options)
+          .processTransactions(transactions);
       if (!mounted) return;
       setState(() {
         _diagram = diagram;
@@ -226,7 +225,9 @@ class _SankeyPageState extends State<SankeyPage> {
     for (final SankeyNode node in diagram.nodes) {
       out.writeln('  [${node.id}] ${node.name} (${node.type.name})');
     }
-    out.writeln().writeln('Flows (${diagram.links.length}):');
+    out
+      ..writeln()
+      ..writeln('Flows (${diagram.links.length}):');
     for (final SankeyLink link in diagram.links) {
       out.writeln(
         '  ${nodes[link.source]?.name} -> ${nodes[link.target]?.name}: '
@@ -316,8 +317,11 @@ class _SankeyPageState extends State<SankeyPage> {
     );
   }
 
-  Widget _optionField(String label, TextEditingController controller,
-      {String hint = 'Comma-separated values'}) {
+  Widget _optionField(
+    String label,
+    TextEditingController controller, {
+    String hint = 'Comma-separated values',
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextField(
@@ -363,7 +367,10 @@ class _SankeyPageState extends State<SankeyPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text('Period', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Period',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
@@ -408,7 +415,9 @@ class _SankeyPageState extends State<SankeyPage> {
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Show individual income/expense accounts'),
+                    title: const Text(
+                      'Show individual income/expense accounts',
+                    ),
                     value: _withAccounts,
                     onChanged: (bool value) => setState(() {
                       _withAccounts = value;
@@ -454,10 +463,22 @@ class _SankeyPageState extends State<SankeyPage> {
                       _optionField('Exclude budgets', _excludeBudgets),
                       _optionField('Include tags', _includeTags),
                       _optionField('Exclude tags', _excludeTags),
-                      _amountField('Minimum transaction amount', _minTransaction),
-                      _amountField('Minimum account total (needs accounts)', _minAccount),
-                      _amountField('Group accounts below amount (needs accounts)', _groupAccounts),
-                      _amountField('Group categories below amount', _groupCategories),
+                      _amountField(
+                        'Minimum transaction amount',
+                        _minTransaction,
+                      ),
+                      _amountField(
+                        'Minimum account total (needs accounts)',
+                        _minAccount,
+                      ),
+                      _amountField(
+                        'Group accounts below amount (needs accounts)',
+                        _groupAccounts,
+                      ),
+                      _amountField(
+                        'Group categories below amount',
+                        _groupCategories,
+                      ),
                       const SizedBox(height: 4),
                     ],
                   ),
@@ -484,9 +505,10 @@ class _SankeyPageState extends State<SankeyPage> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(_error!, style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                )),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ),
           if (diagram != null) ...<Widget>[
@@ -527,7 +549,9 @@ class _SankeyPageState extends State<SankeyPage> {
                 children: <Widget>[
                   ListTile(
                     title: const Text('SankeyMATIC text'),
-                    subtitle: const Text('Copy the diagram and paste it in SankeyMATIC.'),
+                    subtitle: const Text(
+                      'Copy the diagram and paste it in SankeyMATIC.',
+                    ),
                     trailing: IconButton(
                       tooltip: 'Copy and open SankeyMATIC',
                       icon: const Icon(Icons.open_in_new),

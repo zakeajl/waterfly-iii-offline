@@ -6,11 +6,7 @@ import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger
 enum SankeyNodeType { revenue, asset, expense, category, budget }
 
 class SankeyNode {
-  const SankeyNode({
-    required this.id,
-    required this.name,
-    required this.type,
-  });
+  const SankeyNode({required this.id, required this.name, required this.type});
 
   final int id;
   final String name;
@@ -114,10 +110,14 @@ class SankeyOptions {
       throw ArgumentError('The end date must not be before the start date.');
     }
     if (includeTags.isNotEmpty && excludeTags.isNotEmpty) {
-      throw ArgumentError('Include tags and exclude tags cannot be used together.');
+      throw ArgumentError(
+        'Include tags and exclude tags cannot be used together.',
+      );
     }
     if (minAmountAccount != null && !withAccounts) {
-      throw ArgumentError('Minimum account amount requires individual accounts.');
+      throw ArgumentError(
+        'Minimum account amount requires individual accounts.',
+      );
     }
     if (minAccountGroupingAmount != null && !withAccounts) {
       throw ArgumentError('Account grouping requires individual accounts.');
@@ -136,8 +136,7 @@ class SankeyProcessor {
   final SankeyOptions options;
   final List<SankeyNode> _nodes = <SankeyNode>[];
   final Map<String, int> _nodeMap = <String, int>{};
-  final Map<(int, int, String), double> _flows =
-      <(int, int, String), double>{};
+  final Map<(int, int, String), double> _flows = <(int, int, String), double>{};
 
   Set<String> _duplicateAccountNames = <String>{};
   Set<String> _duplicateCategoryNames = <String>{};
@@ -152,7 +151,8 @@ class SankeyProcessor {
     _identifyDuplicateNames(transactions);
 
     for (final TransactionRead transaction in transactions) {
-      for (final TransactionSplit split in transaction.attributes.transactions) {
+      for (final TransactionSplit split
+          in transaction.attributes.transactions) {
         if (_shouldExclude(split)) continue;
         final double amount = _amount(split);
         if (options.minAmountTransaction != null &&
@@ -285,7 +285,8 @@ class SankeyProcessor {
     final Set<String> budgets = <String>{};
 
     for (final TransactionRead transaction in transactions) {
-      for (final TransactionSplit split in transaction.attributes.transactions) {
+      for (final TransactionSplit split
+          in transaction.attributes.transactions) {
         if (_shouldExclude(split)) continue;
         if (options.minAmountTransaction != null &&
             _amount(split) < options.minAmountTransaction!) {
@@ -321,13 +322,21 @@ class SankeyProcessor {
       ...expenseCategories,
     };
     _accountConflicts = allAccounts
-        .where((String name) => budgets.contains(name) || allCategories.contains(name))
+        .where(
+          (String name) =>
+              budgets.contains(name) || allCategories.contains(name),
+        )
         .toSet();
     _categoryConflicts = allCategories
-        .where((String name) => allAccounts.contains(name) || budgets.contains(name))
+        .where(
+          (String name) => allAccounts.contains(name) || budgets.contains(name),
+        )
         .toSet();
     _budgetConflicts = budgets
-        .where((String name) => allAccounts.contains(name) || allCategories.contains(name))
+        .where(
+          (String name) =>
+              allAccounts.contains(name) || allCategories.contains(name),
+        )
         .toSet();
   }
 
@@ -341,12 +350,7 @@ class SankeyProcessor {
     return id;
   }
 
-  void _addFlow(
-    int source,
-    int target,
-    double amount,
-    String currency,
-  ) {
+  void _addFlow(int source, int target, double amount, String currency) {
     final (int, int, String) key = (source, target, currency);
     _flows[key] = (_flows[key] ?? 0) + amount;
   }
@@ -498,9 +502,7 @@ class SankeyProcessor {
         currency: currency,
       );
     }).toList();
-    links.sort(
-      (SankeyLink a, SankeyLink b) => b.value.compareTo(a.value),
-    );
+    links.sort((SankeyLink a, SankeyLink b) => b.value.compareTo(a.value));
     return links;
   }
 
@@ -517,7 +519,8 @@ class SankeyProcessor {
       options.endDate.day,
     );
     for (final TransactionRead transaction in transactions) {
-      for (final TransactionSplit split in transaction.attributes.transactions) {
+      for (final TransactionSplit split
+          in transaction.attributes.transactions) {
         final DateTime date = DateTime(
           split.date.year,
           split.date.month,
@@ -617,9 +620,7 @@ class SankeyProcessor {
             final bool income = node.name.contains(' (+)');
             mapping[node.id] = addOther(
               income ? 'categoryIncome' : 'categoryExpense',
-              income
-                  ? '[OTHER CATEGORIES] (+)'
-                  : '[OTHER CATEGORIES] (-)',
+              income ? '[OTHER CATEGORIES] (+)' : '[OTHER CATEGORIES] (-)',
               SankeyNodeType.category,
             );
           default:
@@ -655,7 +656,8 @@ class SankeyProcessor {
     final List<SankeyNode> finalNodes = <SankeyNode>[];
     final Map<int, int> finalMap = <int, int>{};
     for (final SankeyNode node in nextNodes) {
-      if (otherIds.values.contains(node.id) && !used.contains(node.id)) continue;
+      if (otherIds.values.contains(node.id) && !used.contains(node.id))
+        continue;
       final int id = finalNodes.length;
       finalNodes.add(SankeyNode(id: id, name: node.name, type: node.type));
       finalMap[node.id] = id;

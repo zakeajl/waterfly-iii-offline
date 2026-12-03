@@ -14,7 +14,6 @@ import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.s
     show TransactionTypeFilter;
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 
-
 class _OfflineSearch {
   _OfflineSearch();
 
@@ -118,7 +117,9 @@ class _OfflineSearch {
       return false;
     }
     if (category != null &&
-        !splits.any((TransactionSplit split) => split.categoryName == category)) {
+        !splits.any(
+          (TransactionSplit split) => split.categoryName == category,
+        )) {
       return false;
     }
     if (noCategory &&
@@ -224,13 +225,13 @@ class TransStock with ChangeNotifier {
           );
         }
         try {
-          final Response<TransactionSingle> response =
-              await api.v1TransactionsIdGet(id: id);
+          final Response<TransactionSingle> response = await api
+              .v1TransactionsIdGet(id: id);
           if (!response.isSuccessful || response.body == null) {
             throw StateError('Unable to load transaction $id');
           }
           if (OfflineCacheClient.didUseCache) {
-            return _offlineTransactionById(
+            return await _offlineTransactionById(
               id,
               StateError('Offline session uses the local transaction archive'),
             );
@@ -262,7 +263,7 @@ class TransStock with ChangeNotifier {
                 type: query.type,
               );
           if (OfflineCacheClient.didUseCache) {
-            return _onOfflineGetValue(
+            return await _onOfflineGetValue(
               query,
               StateError('Offline session uses the local transaction archive'),
             );
@@ -288,7 +289,7 @@ class TransStock with ChangeNotifier {
           final Response<TransactionArray> response = await api
               .v1AccountsIdTransactionsGet(
                 xTraceId: query.xTraceId,
-                id: query.id!,
+                id: query.id,
                 page: query.page,
                 limit: query.limit,
                 start: query.start,
@@ -296,7 +297,7 @@ class TransStock with ChangeNotifier {
                 type: query.type,
               );
           if (OfflineCacheClient.didUseCache) {
-            return _onOfflineGetValue(
+            return await _onOfflineGetValue(
               query,
               StateError('Offline session uses the local transaction archive'),
               accountId: query.id,
@@ -328,7 +329,7 @@ class TransStock with ChangeNotifier {
                 limit: query.limit,
               );
           if (OfflineCacheClient.didUseCache) {
-            return _onOfflineGetValue(
+            return await _onOfflineGetValue(
               query,
               StateError('Offline session uses the local transaction archive'),
               searchQuery: query.query,
@@ -351,8 +352,8 @@ class TransStock with ChangeNotifier {
     String id,
     Object originalError,
   ) async {
-    final List<TransactionRead> archived =
-        await offlineStore.loadAllTransactions(scope: offlineScope);
+    final List<TransactionRead> archived = await offlineStore
+        .loadAllTransactions(scope: offlineScope);
     for (final TransactionRead transaction in archived) {
       if (transaction.id == id) return transaction;
     }
@@ -365,62 +366,65 @@ class TransStock with ChangeNotifier {
     String? accountId,
     String? searchQuery,
   }) async {
-    final List<TransactionRead> archived =
-        await offlineStore.loadAllTransactions(scope: offlineScope);
+    final List<TransactionRead> archived = await offlineStore
+        .loadAllTransactions(scope: offlineScope);
     if (archived.isEmpty) {
       throw originalError;
     }
 
-    final _OfflineSearch? search = searchQuery == null ||
-            searchQuery.trim().isEmpty
+    final _OfflineSearch? search =
+        searchQuery == null || searchQuery.trim().isEmpty
         ? null
         : _OfflineSearch.parse(searchQuery);
-    final List<TransactionRead> filtered = archived.where((
-      TransactionRead transaction,
-    ) {
-      final List<TransactionSplit> splits =
-          transaction.attributes.transactions;
-      if (splits.isEmpty) return false;
-      if (accountId != null &&
-          !splits.any(
-            (TransactionSplit split) =>
-                split.sourceId == accountId ||
-                split.destinationId == accountId,
-          )) {
-        return false;
-      }
-      if (search != null && !search.matches(splits)) return false;
+    final List<TransactionRead> filtered = archived
+        .where((TransactionRead transaction) {
+          final List<TransactionSplit> splits =
+              transaction.attributes.transactions;
+          if (splits.isEmpty) return false;
+          if (accountId != null &&
+              !splits.any(
+                (TransactionSplit split) =>
+                    split.sourceId == accountId ||
+                    split.destinationId == accountId,
+              )) {
+            return false;
+          }
+          if (search != null && !search.matches(splits)) return false;
 
-      final String date = DateFormat('yyyy-MM-dd', 'en_US').format(
-        splits.first.date,
-      );
-      if (query.start != null && date.compareTo(query.start!) < 0) {
-        return false;
-      }
-      if (query.end != null && date.compareTo(query.end!) > 0) {
-        return false;
-      }
-      final String? typeFilter = query.type?.value;
-      if (typeFilter == null || typeFilter == 'all' || typeFilter == 'default') {
-        return true;
-      }
-      final Set<String> acceptedTypes = switch (typeFilter) {
-        'withdrawal' || 'withdrawals' || 'expense' => <String>{'withdrawal'},
-        'deposit' || 'deposits' || 'income' => <String>{'deposit'},
-        'transfer' || 'transfers' => <String>{'transfer'},
-        'opening_balance' => <String>{'opening balance'},
-        'reconciliation' => <String>{'reconciliation'},
-        'special' || 'specials' => <String>{
-          'opening balance',
-          'reconciliation',
-        },
-        _ => <String>{typeFilter},
-      };
-      return splits.any(
-        (TransactionSplit split) =>
-            acceptedTypes.contains(split.type.value),
-      );
-    }).toList(growable: false);
+          final String date = DateFormat(
+            'yyyy-MM-dd',
+            'en_US',
+          ).format(splits.first.date);
+          if (query.start != null && date.compareTo(query.start!) < 0) {
+            return false;
+          }
+          if (query.end != null && date.compareTo(query.end!) > 0) {
+            return false;
+          }
+          final String? typeFilter = query.type?.value;
+          if (typeFilter == null ||
+              typeFilter == 'all' ||
+              typeFilter == 'default') {
+            return true;
+          }
+          final Set<String> acceptedTypes = switch (typeFilter) {
+            'withdrawal' ||
+            'withdrawals' ||
+            'expense' => <String>{'withdrawal'},
+            'deposit' || 'deposits' || 'income' => <String>{'deposit'},
+            'transfer' || 'transfers' => <String>{'transfer'},
+            'opening_balance' => <String>{'opening balance'},
+            'reconciliation' => <String>{'reconciliation'},
+            'special' ||
+            'specials' => <String>{'opening balance', 'reconciliation'},
+            _ => <String>{typeFilter},
+          };
+          return splits.any(
+            (TransactionSplit split) =>
+                acceptedTypes.contains(split.type.value),
+          );
+        })
+        .toList(growable: false);
 
     final int page = query.page ?? 1;
     final int limit = query.limit ?? 50;

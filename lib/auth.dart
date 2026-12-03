@@ -175,15 +175,22 @@ http.Client get httpClient => OfflineCacheClient(
       : http.Client(),
 );
 
+class _APIRequestReadOnlyState {
+  _APIRequestReadOnlyState(this.enabled);
+
+  bool enabled;
+}
+
 class APIRequestInterceptor implements Interceptor {
-  APIRequestInterceptor(this.headerFunc, {this.readOnly = false});
+  APIRequestInterceptor(this.headerFunc, {bool readOnly = false})
+    : _readOnlyState = _APIRequestReadOnlyState(readOnly);
 
   final Function() headerFunc;
-  bool readOnly;
+  final _APIRequestReadOnlyState _readOnlyState;
 
   @override
   FutureOr<Response<BodyType>> intercept<BodyType>(Chain<BodyType> chain) {
-    if ((readOnly || OfflineCacheClient.didUseCache) &&
+    if ((_readOnlyState.enabled || OfflineCacheClient.didUseCache) &&
         chain.request.method.toUpperCase() != "GET") {
       throw StateError(
         "This is an offline read-only session. Reconnect to Firefly III to modify data.",
@@ -250,7 +257,7 @@ class AuthUser {
   }
 
   void enforceReadOnly() {
-    _apiInterceptor.readOnly = true;
+    _apiInterceptor._readOnlyState.enabled = true;
   }
 
   Map<String, String> headers() {
@@ -399,7 +406,9 @@ class FireflyService with ChangeNotifier {
     if (!_signedIn || _isOfflineSession) return;
     _isOfflineSession = true;
     _transStock?.enableOfflineOnly();
-    log.warning('Network request fell back to cached data; app is now read-only');
+    log.warning(
+      'Network request fell back to cached data; app is now read-only',
+    );
     notifyListeners();
   }
 
@@ -529,8 +538,8 @@ class FireflyService with ChangeNotifier {
     _offlineScope = scope;
     _storageSignInException = null;
 
-    final Map<String, dynamic>? syncState =
-        await offlineTransactionStore.readSyncState();
+    final Map<String, dynamic>? syncState = await offlineTransactionStore
+        .readSyncState();
     _transactionSyncComplete =
         syncState?['complete'] == true && syncState?['scope'] == scope;
     _syncedTransactionCount = _transactionSyncComplete
@@ -557,8 +566,8 @@ class FireflyService with ChangeNotifier {
     notifyListeners();
 
     try {
-      final Map<String, dynamic>? existing =
-          await offlineTransactionStore.readSyncState();
+      final Map<String, dynamic>? existing = await offlineTransactionStore
+          .readSyncState();
       final bool hasCompleteSnapshot =
           existing?['complete'] == true && existing?['scope'] == syncScope;
       _transactionSyncComplete = hasCompleteSnapshot;
@@ -580,8 +589,11 @@ class FireflyService with ChangeNotifier {
       int count = 0;
 
       while (page <= totalPages) {
-        final Response<TransactionArray> response = await api
-            .v1TransactionsGet(page: page, limit: pageSize, type: .all);
+        final Response<TransactionArray> response = await api.v1TransactionsGet(
+          page: page,
+          limit: pageSize,
+          type: .all,
+        );
         if (!response.isSuccessful || response.body == null) {
           throw Exception(
             "Unable to download transaction page $page: ${response.error}",
@@ -597,8 +609,7 @@ class FireflyService with ChangeNotifier {
         await offlineTransactionStore.savePage(page, transactions);
         count += transactions.length;
 
-        final Meta$Pagination? pagination =
-            response.body!.meta.pagination;
+        final Meta$Pagination? pagination = response.body!.meta.pagination;
         if (pagination?.totalPages != null) {
           totalPages = pagination!.totalPages!;
         } else if (transactions.length < pageSize) {
@@ -741,7 +752,9 @@ class FireflyService with ChangeNotifier {
     final bool usedCachedResponses = OfflineCacheClient.didUseCache;
     if (usedCachedResponses) {
       nextUser.enforceReadOnly();
-      log.warning('Sign-in used cached API responses; entering offline read-only mode');
+      log.warning(
+        'Sign-in used cached API responses; entering offline read-only mode',
+      );
     }
     _signedIn = true;
     _isOfflineSession = usedCachedResponses;

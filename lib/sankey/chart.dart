@@ -13,7 +13,9 @@ class SankeyChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final _SankeyLayout layout = _SankeyLayout.calculate(diagram);
     if (diagram.links.isEmpty || diagram.nodes.isEmpty) {
-      return const Center(child: Text('No flows for this period and selection.'));
+      return const Center(
+        child: Text('No flows for this period and selection.'),
+      );
     }
 
     return SingleChildScrollView(
@@ -61,8 +63,7 @@ class _SankeyLayout {
     for (final SankeyLink link in diagram.links) {
       indegree[link.target] = (indegree[link.target] ?? 0) + 1;
       outgoing.putIfAbsent(link.source, () => <int>[]).add(link.target);
-      outgoingFlow[link.source] =
-          (outgoingFlow[link.source] ?? 0) + link.value;
+      outgoingFlow[link.source] = (outgoingFlow[link.source] ?? 0) + link.value;
       incoming[link.target] = (incoming[link.target] ?? 0) + link.value;
     }
     final Map<int, double> throughput = <int, double>{
@@ -145,9 +146,7 @@ class _SankeyLayout {
         0,
         (double sum, SankeyNode node) =>
             sum +
-                math
-                    .max(minHeight, (throughput[node.id] ?? 0) * scaled)
-                    .toDouble(),
+            math.max(minHeight, (throughput[node.id] ?? 0) * scaled).toDouble(),
       );
       final double factor = naturalTotal > availableHeight
           ? availableHeight / naturalTotal
@@ -157,16 +156,12 @@ class _SankeyLayout {
 
       for (final SankeyNode node in column) {
         final double nodeHeight =
-            math.max(minHeight, (throughput[node.id] ?? 0) * scaled).toDouble() *
+            math
+                .max(minHeight, (throughput[node.id] ?? 0) * scaled)
+                .toDouble() *
             factor;
-        final double x =
-            left + entry.key * (columnWidth + columnGap);
-        positions[node.id] = Rect.fromLTWH(
-          x,
-          y,
-          columnWidth,
-          nodeHeight,
-        );
+        final double x = left + entry.key * (columnWidth + columnGap);
+        positions[node.id] = Rect.fromLTWH(x, y, columnWidth, nodeHeight);
         y += nodeHeight;
       }
     }
@@ -225,22 +220,12 @@ class _SankeyPainter extends CustomPainter {
       final double control = (endX - startX).abs() * 0.48;
       final Path path = Path()
         ..moveTo(startX, startY)
-        ..cubicTo(
-          startX + control,
-          startY,
-          endX - control,
-          endY,
-          endX,
-          endY,
-        );
+        ..cubicTo(startX + control, startY, endX - control, endY, endX, endY);
       final Paint paint = Paint()
         ..color = _nodeColor(sourceNode.type).withValues(alpha: 0.28)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = math.max(
-          1.4,
-          (link.value / maxWidth) * 26,
-        ).toDouble();
+        ..strokeWidth = math.max(1.4, (link.value / maxWidth) * 26).toDouble();
       canvas.drawPath(path, paint);
     }
 
