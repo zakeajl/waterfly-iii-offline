@@ -371,6 +371,52 @@ class _SankeyPageState extends State<SankeyPage> {
     FireflyService firefly,
     String kind,
   ) async {
+    // In offline read-only mode the Firefly API is not reachable. Build the
+    // available exclusion choices from the complete encrypted transaction
+    // snapshot instead. This is the same source used by offline Sankey
+    // generation, so the selector remains useful without a network connection.
+    if (firefly.isOfflineSession || !firefly.hasApi) {
+      final String? scope = firefly.offlineScope;
+      if (scope == null) {
+        throw StateError('No offline account is available for this session.');
+      }
+      final List<TransactionRead> transactions = await firefly
+          .offlineTransactionStore
+          .loadAllTransactions(scope: scope);
+      if (transactions.isEmpty) {
+        throw StateError(
+          'No saved transaction history is available. Reconnect to Firefly III '
+          'and complete the full-history sync first.',
+        );
+      }
+
+      final Set<String> names = <String>{};
+      for (final TransactionRead transaction in transactions) {
+        for (final TransactionSplit split
+            in transaction.attributes.transactions) {
+          switch (kind) {
+            case 'accounts':
+              final String source = split.sourceName?.trim() ?? '';
+              final String destination = split.destinationName?.trim() ?? '';
+              if (source.isNotEmpty) names.add(source);
+              if (destination.isNotEmpty) names.add(destination);
+              break;
+            case 'categories':
+              final String category = split.categoryName?.trim() ?? '';
+              if (category.isNotEmpty) names.add(category);
+              break;
+            case 'budgets':
+              final String budget = split.budgetName?.trim() ?? '';
+              if (budget.isNotEmpty) names.add(budget);
+              break;
+            default:
+              throw ArgumentError('Unknown exclusion type: $kind');
+          }
+        }
+      }
+      return names.toList()..sort();
+    }
+
     const int pageSize = 100;
     final Set<String> names = <String>{};
     int page = 1;
@@ -573,7 +619,11 @@ class _SankeyPageState extends State<SankeyPage> {
                       controller: controller,
                     ),
               icon: const Icon(Icons.checklist),
-              label: const Text('Choose from transactions'),
+              label: Text(
+                context.read<FireflyService>().isOfflineSession
+                    ? 'Choose from saved transactions'
+                    : 'Choose from Firefly III',
+              ),
             ),
           ),
         ],
