@@ -87,99 +87,23 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   Future<void> _pickDateRange() async {
-    DateTime draftStart = _startDate;
-    DateTime draftEnd = _endDate;
-    bool choosingStart = true;
-    final DateTimeRange? selected = await showDialog<DateTimeRange>(
+    final DateTimeRange? selected = await showDateRangePicker(
       context: context,
-      builder: (BuildContext dialogContext) => StatefulBuilder(
-        builder: (BuildContext dialogContext, StateSetter setDialogState) {
-          final DateTime calendarDate = choosingStart ? draftStart : draftEnd;
-          return AlertDialog(
-            title: const Text('Choose date range'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  ToggleButtons(
-                    isSelected: <bool>[choosingStart, !choosingStart],
-                    onPressed: (int index) =>
-                        setDialogState(() => choosingStart = index == 0),
-                    borderRadius: BorderRadius.circular(12),
-                    constraints: const BoxConstraints(
-                      minHeight: 44,
-                      minWidth: 145,
-                    ),
-                    children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          'From\n${_date(draftStart)}',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          'To\n${_date(draftEnd)}',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 330,
-                    child: CalendarDatePicker(
-                      key: ValueKey<bool>(choosingStart),
-                      initialDate: calendarDate,
-                      firstDate: DateTime(1970, 1, 1),
-                      lastDate: DateTime(2100, 12, 31),
-                      currentDate: DateTime.now(),
-                      onDateChanged: (DateTime date) {
-                        setDialogState(() {
-                          if (choosingStart) {
-                            draftStart = date;
-                            if (draftEnd.isBefore(draftStart))
-                              draftEnd = draftStart;
-                          } else {
-                            draftEnd = date;
-                            if (draftStart.isAfter(draftEnd))
-                              draftStart = draftEnd;
-                          }
-                        });
-                      },
-                    ),
-                  ),
-                  const Text(
-                    'Select “From” or “To”, then tap a date in the calendar.',
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(
-                  dialogContext,
-                  DateTimeRange(start: draftStart, end: draftEnd),
-                ),
-                child: const Text('Apply range'),
-              ),
-            ],
-          );
-        },
-      ),
+      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
+      firstDate: DateTime(1970, 1, 1),
+      lastDate: DateTime(2100, 12, 31),
+      helpText: 'Select transaction period',
+      saveText: 'Apply',
+      initialEntryMode: DatePickerEntryMode.calendar,
     );
     if (selected == null || !mounted) return;
     setState(() {
-      _startDate = selected.start;
-      _endDate = selected.end;
+      _startDate = DateTime(
+        selected.start.year, selected.start.month, selected.start.day,
+      );
+      _endDate = DateTime(
+        selected.end.year, selected.end.month, selected.end.day,
+      );
       _status = null;
       _error = null;
       _generatedFlowText = null;
@@ -443,6 +367,63 @@ class _SankeyPageState extends State<SankeyPage> {
     return opened;
   }
 
+  Future<List<String>> _loadExclusionNames(
+    FireflyService firefly,
+    String kind,
+  ) async {
+    const int pageSize = 100;
+    final Set<String> names = <String>{};
+    int page = 1;
+    while (true) {
+      List<String> batch;
+      switch (kind) {
+        case 'accounts':
+          final response = await firefly.api.v1AccountsGet(
+            page: page, limit: pageSize,
+          );
+          if (!response.isSuccessful || response.body == null) {
+            throw StateError('Firefly III could not load accounts (HTTP ${response.statusCode}).');
+          }
+          batch = response.body!.data
+              .map((item) => item.attributes.name.trim())
+              .where((name) => name.isNotEmpty)
+              .toList();
+          break;
+        case 'categories':
+          final response = await firefly.api.v1CategoriesGet(
+            page: page, limit: pageSize,
+          );
+          if (!response.isSuccessful || response.body == null) {
+            throw StateError('Firefly III could not load categories (HTTP ${response.statusCode}).');
+          }
+          batch = response.body!.data
+              .map((item) => item.attributes.name.trim())
+              .where((name) => name.isNotEmpty)
+              .toList();
+          break;
+        case 'budgets':
+          final response = await firefly.api.v1BudgetsGet(
+            page: page, limit: pageSize,
+          );
+          if (!response.isSuccessful || response.body == null) {
+            throw StateError('Firefly III could not load budgets (HTTP ${response.statusCode}).');
+          }
+          batch = response.body!.data
+              .map((item) => item.attributes.name.trim())
+              .where((name) => name.isNotEmpty)
+              .toList();
+          break;
+        default:
+          throw ArgumentError('Unknown exclusion type: $kind');
+      }
+      names.addAll(batch);
+      if (batch.length < pageSize) break;
+      page++;
+      if (page > 1000) break;
+    }
+    return names.toList()..sort();
+  }
+
   Future<void> _chooseExclusions({
     required String label,
     required String kind,
@@ -451,53 +432,15 @@ class _SankeyPageState extends State<SankeyPage> {
     if (_loadingFilters || _loading) return;
     setState(() {
       _loadingFilters = true;
-      _status = 'Loading $label from the selected date range…';
+      _status = 'Loading $label from Firefly III…';
       _error = null;
     });
     try {
-      final List<TransactionRead> transactions =
-          await _loadTransactionsForGeneration(context.read<FireflyService>());
-      final Set<String> available = <String>{};
-      final DateTime start = DateTime(
-        _startDate.year,
-        _startDate.month,
-        _startDate.day,
+      final List<String> sorted = await _loadExclusionNames(
+        context.read<FireflyService>(), kind,
       );
-      final DateTime end = DateTime(
-        _endDate.year,
-        _endDate.month,
-        _endDate.day,
-      );
-      for (final TransactionRead transaction in transactions) {
-        for (final TransactionSplit split
-            in transaction.attributes.transactions) {
-          final DateTime date = DateTime(
-            split.date.year,
-            split.date.month,
-            split.date.day,
-          );
-          if (date.isBefore(start) || date.isAfter(end)) continue;
-          switch (kind) {
-            case 'accounts':
-              if (split.sourceName?.trim().isNotEmpty == true)
-                available.add(split.sourceName!.trim());
-              if (split.destinationName?.trim().isNotEmpty == true)
-                available.add(split.destinationName!.trim());
-              break;
-            case 'categories':
-              if (split.categoryName?.trim().isNotEmpty == true)
-                available.add(split.categoryName!.trim());
-              break;
-            case 'budgets':
-              if (split.budgetName?.trim().isNotEmpty == true)
-                available.add(split.budgetName!.trim());
-              break;
-          }
-        }
-      }
-      final List<String> sorted = available.toList()..sort();
       if (sorted.isEmpty) {
-        throw StateError('No $label were found in the selected date range.');
+        throw StateError('Firefly III returned no $label.');
       }
       if (!mounted) return;
       String search = '';
@@ -506,12 +449,9 @@ class _SankeyPageState extends State<SankeyPage> {
         context: context,
         builder: (BuildContext dialogContext) => StatefulBuilder(
           builder: (BuildContext dialogContext, StateSetter setDialogState) {
-            final List<String> visible = sorted
-                .where(
-                  (String value) =>
-                      value.toLowerCase().contains(search.toLowerCase()),
-                )
-                .toList(growable: false);
+            final List<String> visible = sorted.where(
+              (String value) => value.toLowerCase().contains(search.toLowerCase()),
+            ).toList(growable: false);
             return AlertDialog(
               title: Text('Exclude $label'),
               content: SizedBox(
@@ -526,44 +466,36 @@ class _SankeyPageState extends State<SankeyPage> {
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
-                      onChanged: (String value) =>
-                          setDialogState(() => search = value),
+                      onChanged: (String value) => setDialogState(() => search = value),
                     ),
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        '${selected.length} selected',
-                        style: Theme.of(dialogContext).textTheme.bodySmall,
-                      ),
+                      child: Text('${selected.length} selected'),
                     ),
-                    const SizedBox(height: 4),
                     Expanded(
-                      child: visible.isEmpty
-                          ? const Center(child: Text('No matches'))
-                          : ListView.builder(
-                              itemCount: visible.length,
-                              itemBuilder: (BuildContext context, int index) {
-                                final String value = visible[index];
-                                return CheckboxListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: selected.contains(value),
-                                  title: Text(value),
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  onChanged: (bool? checked) {
-                                    setDialogState(() {
-                                      if (checked == true) {
-                                        selected.add(value);
-                                      } else {
-                                        selected.remove(value);
-                                      }
-                                    });
-                                  },
-                                );
-                              },
-                            ),
+                      child: ListView.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (BuildContext context, int index) {
+                          final String value = visible[index];
+                          return CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: selected.contains(value),
+                            title: Text(value),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            onChanged: (bool? checked) {
+                              setDialogState(() {
+                                if (checked == true) {
+                                  selected.add(value);
+                                } else {
+                                  selected.remove(value);
+                                }
+                              });
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
@@ -587,8 +519,8 @@ class _SankeyPageState extends State<SankeyPage> {
         ),
       );
       if (result != null && mounted) {
-        final List<String> sortedResult = result.toList()..sort();
-        controller.text = sortedResult.join(', ');
+        final List<String> values = result.toList()..sort();
+        controller.text = values.join(', ');
         setState(() {
           _status = null;
           _generatedFlowText = null;
