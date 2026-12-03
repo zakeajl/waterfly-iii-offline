@@ -32,6 +32,7 @@ class _SankeyPageState extends State<SankeyPage> {
   SankeyDiagram? _diagram;
   String? _error;
   int _loadedTransactionCount = 0;
+  String? _status;
 
   final TextEditingController _excludeAccounts = TextEditingController();
   final TextEditingController _excludeCategories = TextEditingController();
@@ -66,7 +67,7 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   String _date(DateTime value) =>
-      DateFormat('yyyy-MM-dd', 'en_US').format(value);
+      DateFormat('dd/MM/yyyy', 'en_US').format(value);
 
   List<String> _list(TextEditingController controller) => controller.text
       .split(',')
@@ -84,23 +85,21 @@ class _SankeyPageState extends State<SankeyPage> {
     return parsed;
   }
 
-  Future<void> _pickDate({required bool start}) async {
-    final DateTime? selected = await showDatePicker(
+  Future<void> _pickDateRange() async {
+    final DateTimeRange? selected = await showDateRangePicker(
       context: context,
-      initialDate: start ? _startDate : _endDate,
       firstDate: DateTime(1970, 1, 1),
       lastDate: DateTime(2100, 12, 31),
+      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
+      helpText: 'Select Sankey period',
+      saveText: 'Apply',
     );
-    if (selected == null) return;
+    if (selected == null || !mounted) return;
     setState(() {
-      if (start) {
-        _startDate = selected;
-        if (_endDate.isBefore(_startDate)) _endDate = selected;
-      } else {
-        _endDate = selected;
-        if (_endDate.isBefore(_startDate)) _startDate = selected;
-      }
+      _startDate = selected.start;
+      _endDate = selected.end;
       _diagram = null;
+      _status = null;
     });
   }
 
@@ -124,36 +123,83 @@ class _SankeyPageState extends State<SankeyPage> {
           break;
       }
       _diagram = null;
+      _status = null;
     });
+  }
+
+  Future<List<TransactionRead>> _loadTransactionsForGeneration(
+    FireflyService firefly,
+  ) async {
+    final String? scope = firefly.offlineScope;
+    if (scope != null) {
+      final List<TransactionRead> archived = await firefly
+          .offlineTransactionStore
+          .loadAllTransactions(scope: scope);
+      if (archived.isNotEmpty) return archived;
+    }
+
+    if (firefly.isOfflineSession || !firefly.hasApi) {
+      throw StateError(
+        'No complete offline transaction archive is available. '
+        'Reconnect to Firefly III and finish the full-history sync in Settings.',
+      );
+    }
+
+    // The background archive sync may still be running on first launch.
+    // Fetch the selected period directly while the session is online.
+    const int pageSize = 100;
+    final List<TransactionRead> downloaded = <TransactionRead>[];
+    int page = 1;
+    while (true) {
+      final response = await firefly.api.v1TransactionsGet(
+        page: page,
+        limit: pageSize,
+        start: DateFormat('yyyy-MM-dd').format(_startDate),
+        end: DateFormat('yyyy-MM-dd').format(_endDate),
+        type: .all,
+      );
+      if (!response.isSuccessful || response.body == null) {
+        throw StateError(
+          'Firefly III could not load transactions (HTTP ${response.statusCode}).',
+        );
+      }
+      final List<TransactionRead> batch = response.body!.data;
+      downloaded.addAll(batch);
+      if (mounted) {
+        setState(() {
+          _status = 'Loading transactions: ${downloaded.length}…';
+        });
+      }
+      final int? totalPages = response.body!.meta.pagination?.totalPages;
+      if (batch.isEmpty ||
+          (totalPages != null && page >= totalPages) ||
+          (totalPages == null && batch.length < pageSize)) {
+        break;
+      }
+      page++;
+      if (page > 10000) {
+        throw StateError('Transaction pagination exceeded the safety limit.');
+      }
+    }
+    return downloaded;
   }
 
   Future<void> _generate({bool openWeb = false}) async {
     if (_loading) return;
     final FireflyService firefly = context.read<FireflyService>();
-    final String? scope = firefly.offlineScope;
-    if (scope == null) {
-      setState(
-        () => _error = 'No authenticated Firefly III account is loaded.',
-      );
-      return;
-    }
-
     setState(() {
       _loading = true;
       _error = null;
+      _status = 'Preparing transaction data…';
+      _diagram = null;
     });
     try {
-      final List<TransactionRead> transactions = await firefly
-          .offlineTransactionStore
-          .loadAllTransactions(scope: scope);
+      final List<TransactionRead> transactions =
+          await _loadTransactionsForGeneration(firefly);
       if (transactions.isEmpty) {
-        setState(() {
-          _diagram = null;
-          _loadedTransactionCount = 0;
-          _error =
-              'No local transaction history is available yet. Connect to Firefly III and download the full history in Settings.';
-        });
-        return;
+        throw StateError(
+          'There are no transactions in the selected date range.',
+        );
       }
 
       final SankeyOptions options = SankeyOptions(
@@ -180,16 +226,34 @@ class _SankeyPageState extends State<SankeyPage> {
       setState(() {
         _diagram = diagram;
         _loadedTransactionCount = transactions.length;
+        _status = diagram.links.isEmpty
+            ? 'No flows found for this period and these filters.'
+            : 'Generated ${diagram.links.length} flows from ${transactions.length} transactions.';
       });
       if (openWeb && mounted) {
         await _openSankeyMatic(diagram);
       }
     } on FormatException catch (error) {
-      setState(() => _error = error.message.toString());
+      if (mounted) {
+        setState(() {
+          _error = error.message.toString();
+          _status = null;
+        });
+      }
     } on ArgumentError catch (error) {
-      setState(() => _error = error.message?.toString() ?? error.toString());
+      if (mounted) {
+        setState(() {
+          _error = error.message?.toString() ?? error.toString();
+          _status = null;
+        });
+      }
     } catch (error) {
-      setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _status = null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -429,6 +493,34 @@ class _SankeyPageState extends State<SankeyPage> {
               ),
             ),
           ),
+          if (_status != null || _error != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(
+                      _error == null ? Icons.info_outline : Icons.error_outline,
+                      color: _error == null
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _error ?? _status ?? '',
+                        style: TextStyle(
+                          color: _error == null
+                              ? Theme.of(context).colorScheme.onSurface
+                              : Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -458,51 +550,17 @@ class _SankeyPageState extends State<SankeyPage> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _pickDate(start: true),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              const Icon(Icons.calendar_today, size: 18),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  _date(_startDate),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _pickDateRange,
+                      icon: const Icon(Icons.date_range),
+                      label: Text(
+                        '${_date(_startDate)}  –  ${_date(_endDate)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 8),
-                        child: Icon(Icons.arrow_forward, size: 18),
-                      ),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _pickDate(start: false),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              const Icon(Icons.event, size: 18),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  _date(_endDate),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   SwitchListTile(
@@ -578,16 +636,6 @@ class _SankeyPageState extends State<SankeyPage> {
               ),
             ),
           ),
-          if (_error != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ),
           if (diagram != null) ...<Widget>[
             Card(
               child: Padding(
