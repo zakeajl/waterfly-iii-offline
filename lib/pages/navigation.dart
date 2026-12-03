@@ -1,4 +1,3 @@
-import 'package:animations/animations.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -302,27 +301,17 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
                   ),
                 ),
               ),
+            // Render only the selected destination. Keeping the previous
+            // destination alive during a fade transition can leave its old
+            // Sankey chart canvas visible on Android after switching pages.
             Expanded(
-              child: PageTransitionSwitcher(
-                duration: animDurationStandard,
-                transitionBuilder:
-                    (
-                      Widget child,
-                      Animation<double> primary,
-                      Animation<double> secondary,
-                    ) => FadeThroughTransition(
-                      animation: primary,
-                      secondaryAnimation: secondary,
-                      child: child,
-                    ),
-                child: Column(
-                  key: ValueKey<String>(currentPage.label),
-                  children: <Widget>[
-                    context.select((NavPageElements n) => n.appBarBottom) ??
-                        const SizedBox.shrink(),
-                    Expanded(child: currentPage.pageHandler),
-                  ],
-                ),
+              child: Column(
+                key: ValueKey<String>(currentPage.label),
+                children: <Widget>[
+                  context.select((NavPageElements n) => n.appBarBottom) ??
+                      const SizedBox.shrink(),
+                  Expanded(child: currentPage.pageHandler),
+                ],
               ),
             ),
           ],
