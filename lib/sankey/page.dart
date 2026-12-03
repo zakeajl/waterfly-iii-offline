@@ -20,6 +20,14 @@ class SankeyPage extends StatefulWidget {
 class _SankeyPageState extends State<SankeyPage> {
   late DateTime _startDate;
   late DateTime _endDate;
+  late final TextEditingController _startDateInput;
+  late final TextEditingController _endDateInput;
+
+  bool _accountsIncludeMode = false;
+  bool _incomeCategoriesIncludeMode = false;
+  bool _expenseCategoriesIncludeMode = false;
+  bool _budgetsIncludeMode = false;
+  bool _tagsIncludeMode = true;
 
   bool _withAccounts = false;
   bool _withAssets = false;
@@ -32,6 +40,10 @@ class _SankeyPageState extends State<SankeyPage> {
   String? _error;
   String? _status;
 
+  final TextEditingController _includeAccounts = TextEditingController();
+  final TextEditingController _includeIncomeCategories = TextEditingController();
+  final TextEditingController _includeExpenseCategories = TextEditingController();
+  final TextEditingController _includeBudgets = TextEditingController();
   final TextEditingController _excludeAccounts = TextEditingController();
   final TextEditingController _excludeIncomeCategories = TextEditingController();
   final TextEditingController _excludeExpenseCategories = TextEditingController();
@@ -52,10 +64,18 @@ class _SankeyPageState extends State<SankeyPage> {
     final DateTime now = DateTime.now();
     _startDate = DateTime(now.year, now.month);
     _endDate = DateTime(now.year, now.month + 1, 0);
+    _startDateInput = TextEditingController(text: _date(_startDate));
+    _endDateInput = TextEditingController(text: _date(_endDate));
   }
 
   @override
   void dispose() {
+    _startDateInput.dispose();
+    _endDateInput.dispose();
+    _includeAccounts.dispose();
+    _includeIncomeCategories.dispose();
+    _includeExpenseCategories.dispose();
+    _includeBudgets.dispose();
     _excludeAccounts.dispose();
     _excludeIncomeCategories.dispose();
     _excludeExpenseCategories.dispose();
@@ -89,28 +109,48 @@ class _SankeyPageState extends State<SankeyPage> {
     return parsed == 0 ? null : parsed;
   }
 
-  Future<void> _pickDateRange() async {
-    final DateTimeRange? selected = await showDateRangePicker(
-      context: context,
-      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
-      firstDate: DateTime(1970, 1, 1),
-      lastDate: DateTime(2100, 12, 31),
-      helpText: 'Select transaction period',
-      saveText: 'Apply',
-      initialEntryMode: DatePickerEntryMode.calendar,
+  DateTime _parseDateInput(
+    TextEditingController controller,
+    String label,
+  ) {
+    try {
+      return DateFormat('dd/MM/yyyy').parseStrict(controller.text.trim());
+    } on FormatException {
+      throw FormatException(
+        '$label must use DD/MM/YYYY (for example, 03/12/2026).',
+      );
+    }
+  }
+
+  void _readDateRange() {
+    final DateTime start = _parseDateInput(_startDateInput, 'Start date');
+    final DateTime end = _parseDateInput(_endDateInput, 'End date');
+    if (end.isBefore(start)) {
+      throw const FormatException(
+        'End date must be on or after start date.',
+      );
+    }
+    _startDate = start;
+    _endDate = end;
+  }
+
+  Widget _dateInput(String label, TextEditingController controller) {
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.datetime,
+      textInputAction: TextInputAction.next,
+      inputFormatters: <TextInputFormatter>[
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9/]')),
+        LengthLimitingTextInputFormatter(10),
+      ],
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: 'DD/MM/YYYY',
+        helperText: 'Day / month / year',
+        prefixIcon: const Icon(Icons.edit_calendar_outlined),
+        border: const OutlineInputBorder(),
+      ),
     );
-    if (selected == null || !mounted) return;
-    setState(() {
-      _startDate = DateTime(
-        selected.start.year, selected.start.month, selected.start.day,
-      );
-      _endDate = DateTime(
-        selected.end.year, selected.end.month, selected.end.day,
-      );
-      _status = null;
-      _error = null;
-      _generatedFlowText = null;
-    });
   }
 
   void _setPeriod(String period) {
@@ -132,7 +172,10 @@ class _SankeyPageState extends State<SankeyPage> {
           _endDate = DateTime(now.year, month + 3, 0);
           break;
       }
+      _startDateInput.text = _date(_startDate);
+      _endDateInput.text = _date(_endDate);
       _status = null;
+      _error = null;
       _generatedFlowText = null;
     });
   }
@@ -226,6 +269,16 @@ class _SankeyPageState extends State<SankeyPage> {
   Future<void> _generateAndOpenSankeyMatic() async {
     if (_loading) return;
     final FireflyService firefly = context.read<FireflyService>();
+    try {
+      _readDateRange();
+    } on FormatException catch (error) {
+      setState(() {
+        _error = error.message.toString();
+        _status = null;
+      });
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
@@ -249,12 +302,32 @@ class _SankeyPageState extends State<SankeyPage> {
         withAssets: _withAssets,
         includeCategories: _includeCategories,
         includeBudgets: _includeBudgets,
-        excludeAccounts: _list(_excludeAccounts),
-        excludeIncomeCategories: _list(_excludeIncomeCategories),
-        excludeExpenseCategories: _list(_excludeExpenseCategories),
-        excludeBudgets: _list(_excludeBudgets),
-        includeTags: _list(_includeTags),
-        excludeTags: _list(_excludeTags),
+        includeAccounts: _accountsIncludeMode
+            ? _list(_includeAccounts)
+            : const <String>[],
+        excludeAccounts: _accountsIncludeMode
+            ? const <String>[]
+            : _list(_excludeAccounts),
+        includeIncomeCategories: _incomeCategoriesIncludeMode
+            ? _list(_includeIncomeCategories)
+            : const <String>[],
+        excludeIncomeCategories: _incomeCategoriesIncludeMode
+            ? const <String>[]
+            : _list(_excludeIncomeCategories),
+        includeExpenseCategories: _expenseCategoriesIncludeMode
+            ? _list(_includeExpenseCategories)
+            : const <String>[],
+        excludeExpenseCategories: _expenseCategoriesIncludeMode
+            ? const <String>[]
+            : _list(_excludeExpenseCategories),
+        includeBudgetNames: _budgetsIncludeMode
+            ? _list(_includeBudgets)
+            : const <String>[],
+        excludeBudgets: _budgetsIncludeMode
+            ? const <String>[]
+            : _list(_excludeBudgets),
+        includeTags: _tagsIncludeMode ? _list(_includeTags) : const <String>[],
+        excludeTags: _tagsIncludeMode ? const <String>[] : _list(_excludeTags),
         minAmountTransaction: _number(_minTransaction),
         minAmountAccount: _number(_minAccount),
         minAccountGroupingAmount: _number(_groupAccounts),
@@ -375,23 +448,32 @@ class _SankeyPageState extends State<SankeyPage> {
     FireflyService firefly,
     String kind,
   ) async {
-    if (kind == 'incomeCategories' || kind == 'expenseCategories') {
+    if (kind == 'incomeCategories' ||
+        kind == 'expenseCategories' ||
+        kind == 'tags') {
       final List<TransactionRead> transactions =
           await _loadTransactionsForGeneration(firefly);
-      final enums.TransactionTypeProperty wantedType =
-          kind == 'incomeCategories'
-              ? enums.TransactionTypeProperty.deposit
-              : enums.TransactionTypeProperty.withdrawal;
-      final Set<String> categories = <String>{};
+      final Set<String> values = <String>{};
       for (final TransactionRead transaction in transactions) {
-        for (final TransactionSplit split
-            in transaction.attributes.transactions) {
-          if (split.type != wantedType) continue;
-          final String name = split.categoryName?.trim() ?? '';
-          if (name.isNotEmpty) categories.add(name);
+        for (final TransactionSplit split in transaction.attributes.transactions) {
+          if (kind == 'tags') {
+            for (final String tag in split.tags ?? const <String>[]) {
+              if (tag.trim().isNotEmpty) values.add(tag.trim());
+            }
+          } else {
+            final bool income =
+                split.type == enums.TransactionTypeProperty.deposit;
+            final bool expense =
+                split.type == enums.TransactionTypeProperty.withdrawal;
+            if ((kind == 'incomeCategories' && income) ||
+                (kind == 'expenseCategories' && expense)) {
+              final String name = split.categoryName?.trim() ?? '';
+              if (name.isNotEmpty) values.add(name);
+            }
+          }
         }
       }
-      return categories.toList()..sort();
+      return values.toList()..sort();
     }
     // In offline read-only mode the Firefly API is not reachable. Build the
     // available exclusion choices from the complete encrypted transaction
@@ -521,7 +603,7 @@ class _SankeyPageState extends State<SankeyPage> {
               (String value) => value.toLowerCase().contains(search.toLowerCase()),
             ).toList(growable: false);
             return AlertDialog(
-              title: Text('Exclude $label'),
+              title: Text('Select $label'),
               content: SizedBox(
                 width: 360,
                 height: 440,
@@ -611,44 +693,106 @@ class _SankeyPageState extends State<SankeyPage> {
     }
   }
 
-  Widget _exclusionField(
-    String label,
-    String kind,
-    TextEditingController controller,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              labelText: 'Exclude $label',
-              hintText: 'Comma-separated names',
-              border: const OutlineInputBorder(),
-              isDense: true,
+  Widget _filterSelector({
+    required String label,
+    required String kind,
+    required bool includeMode,
+    required ValueChanged<bool> onModeChanged,
+    required TextEditingController includeController,
+    required TextEditingController excludeController,
+  }) {
+    final TextEditingController activeController =
+        includeMode ? includeController : excludeController;
+    final List<String> selected = _list(activeController);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${selected.length} selected',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('Include'),
+                    selected: includeMode,
+                    onSelected: (bool value) {
+                      if (value) onModeChanged(true);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('Exclude'),
+                    selected: !includeMode,
+                    onSelected: (bool value) {
+                      if (value) onModeChanged(false);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
               onPressed: _loadingFilters || _loading
                   ? null
                   : () => _chooseExclusions(
                       label: label,
                       kind: kind,
-                      controller: controller,
+                      controller: activeController,
                     ),
               icon: const Icon(Icons.checklist),
               label: Text(
-                context.read<FireflyService>().isOfflineSession
-                    ? 'Choose from saved transactions'
-                    : 'Choose from Firefly III',
+                selected.isEmpty ? 'Choose $label' : 'Edit selection',
               ),
             ),
-          ),
-        ],
+            if (selected.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: selected.map((String value) {
+                  return InputChip(
+                    label: Text(value),
+                    onDeleted: () {
+                      final List<String> updated =
+                          List<String>.of(selected)..remove(value);
+                      setState(() {
+                        activeController.text = updated.join(', ');
+                        _generatedFlowText = null;
+                      });
+                    },
+                  );
+                }).toList(growable: false),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -835,18 +979,14 @@ class _SankeyPageState extends State<SankeyPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _pickDateRange,
-                      icon: const Icon(Icons.date_range),
-                      label: Text(
-                        '${_date(_startDate)}  –  ${_date(_endDate)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                  const SizedBox(height: 12),
+                  _dateInput('Start date', _startDateInput),
+                  const SizedBox(height: 12),
+                  _dateInput('End date', _endDateInput),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Enter both dates manually. Format: DD/MM/YYYY.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
                   SwitchListTile(
@@ -892,26 +1032,60 @@ class _SankeyPageState extends State<SankeyPage> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
-                  _exclusionField('accounts', 'accounts', _excludeAccounts),
-                  _exclusionField(
-                    'income categories',
-                    'incomeCategories',
-                    _excludeIncomeCategories,
+                  _filterSelector(
+                    label: 'Accounts',
+                    kind: 'accounts',
+                    includeMode: _accountsIncludeMode,
+                    onModeChanged: (bool value) => setState(() {
+                      _accountsIncludeMode = value;
+                      _generatedFlowText = null;
+                    }),
+                    includeController: _includeAccounts,
+                    excludeController: _excludeAccounts,
                   ),
-                  _exclusionField(
-                    'expense categories',
-                    'expenseCategories',
-                    _excludeExpenseCategories,
+                  _filterSelector(
+                    label: 'Income categories',
+                    kind: 'incomeCategories',
+                    includeMode: _incomeCategoriesIncludeMode,
+                    onModeChanged: (bool value) => setState(() {
+                      _incomeCategoriesIncludeMode = value;
+                      _generatedFlowText = null;
+                    }),
+                    includeController: _includeIncomeCategories,
+                    excludeController: _excludeIncomeCategories,
                   ),
-                  _exclusionField('budgets', 'budgets', _excludeBudgets),
-                  _optionField('Include tags', _includeTags),
-                  _optionField('Exclude tags', _excludeTags),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      'Use either Include tags or Exclude tags, not both.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                  _filterSelector(
+                    label: 'Expense categories',
+                    kind: 'expenseCategories',
+                    includeMode: _expenseCategoriesIncludeMode,
+                    onModeChanged: (bool value) => setState(() {
+                      _expenseCategoriesIncludeMode = value;
+                      _generatedFlowText = null;
+                    }),
+                    includeController: _includeExpenseCategories,
+                    excludeController: _excludeExpenseCategories,
+                  ),
+                  _filterSelector(
+                    label: 'Budgets',
+                    kind: 'budgets',
+                    includeMode: _budgetsIncludeMode,
+                    onModeChanged: (bool value) => setState(() {
+                      _budgetsIncludeMode = value;
+                      _generatedFlowText = null;
+                    }),
+                    includeController: _includeBudgets,
+                    excludeController: _excludeBudgets,
+                  ),
+                  _filterSelector(
+                    label: 'Tags',
+                    kind: 'tags',
+                    includeMode: _tagsIncludeMode,
+                    onModeChanged: (bool value) => setState(() {
+                      _tagsIncludeMode = value;
+                      _generatedFlowText = null;
+                    }),
+                    includeController: _includeTags,
+                    excludeController: _excludeTags,
                   ),
                   _amountField(
                     'Minimum transaction amount',
