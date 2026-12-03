@@ -6,7 +6,8 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:waterflyiii/auth.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
-import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart' as enums;
+import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart'
+    as enums;
 
 import 'processor.dart';
 
@@ -41,12 +42,16 @@ class _SankeyPageState extends State<SankeyPage> {
   String? _status;
 
   final TextEditingController _includeAccounts = TextEditingController();
-  final TextEditingController _includeIncomeCategories = TextEditingController();
-  final TextEditingController _includeExpenseCategories = TextEditingController();
+  final TextEditingController _includeIncomeCategories =
+      TextEditingController();
+  final TextEditingController _includeExpenseCategories =
+      TextEditingController();
   final TextEditingController _includeBudgetNames = TextEditingController();
   final TextEditingController _excludeAccounts = TextEditingController();
-  final TextEditingController _excludeIncomeCategories = TextEditingController();
-  final TextEditingController _excludeExpenseCategories = TextEditingController();
+  final TextEditingController _excludeIncomeCategories =
+      TextEditingController();
+  final TextEditingController _excludeExpenseCategories =
+      TextEditingController();
   final TextEditingController _excludeBudgets = TextEditingController();
   final TextEditingController _includeTags = TextEditingController();
   final TextEditingController _excludeTags = TextEditingController();
@@ -109,10 +114,7 @@ class _SankeyPageState extends State<SankeyPage> {
     return parsed == 0 ? null : parsed;
   }
 
-  DateTime _parseDateInput(
-    TextEditingController controller,
-    String label,
-  ) {
+  DateTime _parseDateInput(TextEditingController controller, String label) {
     try {
       return DateFormat('dd/MM/yyyy').parseStrict(controller.text.trim());
     } on FormatException {
@@ -126,9 +128,7 @@ class _SankeyPageState extends State<SankeyPage> {
     final DateTime start = _parseDateInput(_startDateInput, 'Start date');
     final DateTime end = _parseDateInput(_endDateInput, 'End date');
     if (end.isBefore(start)) {
-      throw const FormatException(
-        'End date must be on or after start date.',
-      );
+      throw const FormatException('End date must be on or after start date.');
     }
     _startDate = start;
     _endDate = end;
@@ -255,8 +255,7 @@ class _SankeyPageState extends State<SankeyPage> {
         if (archived.isNotEmpty) {
           if (mounted) {
             setState(() {
-              _status =
-                  'Firefly III is unavailable. Using the last encrypted offline snapshot.';
+              _status = 'Firefly III is unavailable. Using the last encrypted offline snapshot.';
             });
           }
           return archived;
@@ -334,9 +333,8 @@ class _SankeyPageState extends State<SankeyPage> {
         minCategoryGroupingAmount: _number(_groupCategories),
       );
 
-      final SankeyDiagram diagram = SankeyProcessor(
-        options,
-      ).processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(options)
+          .processTransactions(transactions);
       if (diagram.links.isEmpty) {
         throw StateError(
           'No flows were found. Check the selected period and filters.',
@@ -455,7 +453,8 @@ class _SankeyPageState extends State<SankeyPage> {
           await _loadTransactionsForGeneration(firefly);
       final Set<String> values = <String>{};
       for (final TransactionRead transaction in transactions) {
-        for (final TransactionSplit split in transaction.attributes.transactions) {
+        for (final TransactionSplit split
+            in transaction.attributes.transactions) {
           if (kind == 'tags') {
             for (final String tag in split.tags ?? const <String>[]) {
               if (tag.trim().isNotEmpty) values.add(tag.trim());
@@ -529,10 +528,13 @@ class _SankeyPageState extends State<SankeyPage> {
       switch (kind) {
         case 'accounts':
           final response = await firefly.api.v1AccountsGet(
-            page: page, limit: pageSize,
+            page: page,
+            limit: pageSize,
           );
           if (!response.isSuccessful || response.body == null) {
-            throw StateError('Firefly III could not load accounts (HTTP ${response.statusCode}).');
+            throw StateError(
+              'Firefly III could not load accounts (HTTP ${response.statusCode}).',
+            );
           }
           batch = response.body!.data
               .map((item) => item.attributes.name.trim())
@@ -541,10 +543,13 @@ class _SankeyPageState extends State<SankeyPage> {
           break;
         case 'categories':
           final response = await firefly.api.v1CategoriesGet(
-            page: page, limit: pageSize,
+            page: page,
+            limit: pageSize,
           );
           if (!response.isSuccessful || response.body == null) {
-            throw StateError('Firefly III could not load categories (HTTP ${response.statusCode}).');
+            throw StateError(
+              'Firefly III could not load categories (HTTP ${response.statusCode}).',
+            );
           }
           batch = response.body!.data
               .map((item) => item.attributes.name.trim())
@@ -553,10 +558,13 @@ class _SankeyPageState extends State<SankeyPage> {
           break;
         case 'budgets':
           final response = await firefly.api.v1BudgetsGet(
-            page: page, limit: pageSize,
+            page: page,
+            limit: pageSize,
           );
           if (!response.isSuccessful || response.body == null) {
-            throw StateError('Firefly III could not load budgets (HTTP ${response.statusCode}).');
+            throw StateError(
+              'Firefly III could not load budgets (HTTP ${response.statusCode}).',
+            );
           }
           batch = response.body!.data
               .map((item) => item.attributes.name.trim())
@@ -596,7 +604,8 @@ class _SankeyPageState extends State<SankeyPage> {
     final FireflyService firefly = context.read<FireflyService>();
     setState(() {
       _loadingFilters = true;
-      _status = 'Loading $label from ${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
+      _status =
+          'Loading $label from ${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
       _error = null;
     });
     try {
@@ -611,9 +620,12 @@ class _SankeyPageState extends State<SankeyPage> {
         context: context,
         builder: (BuildContext dialogContext) => StatefulBuilder(
           builder: (BuildContext dialogContext, StateSetter setDialogState) {
-            final List<String> visible = sorted.where(
-              (String value) => value.toLowerCase().contains(search.toLowerCase()),
-            ).toList(growable: false);
+            final List<String> visible = sorted
+                .where(
+                  (String value) =>
+                      value.toLowerCase().contains(search.toLowerCase()),
+                )
+                .toList(growable: false);
             return AlertDialog(
               title: Text('Select $label'),
               content: SizedBox(
@@ -628,7 +640,8 @@ class _SankeyPageState extends State<SankeyPage> {
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
-                      onChanged: (String value) => setDialogState(() => search = value),
+                      onChanged: (String value) =>
+                          setDialogState(() => search = value),
                     ),
                     const SizedBox(height: 8),
                     Align(
@@ -713,8 +726,9 @@ class _SankeyPageState extends State<SankeyPage> {
     required TextEditingController includeController,
     required TextEditingController excludeController,
   }) {
-    final TextEditingController activeController =
-        includeMode ? includeController : excludeController;
+    final TextEditingController activeController = includeMode
+        ? includeController
+        : excludeController;
     final List<String> selected = _list(activeController);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -734,9 +748,8 @@ class _SankeyPageState extends State<SankeyPage> {
                 Expanded(
                   child: Text(
                     label,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
                 Text(
@@ -788,19 +801,21 @@ class _SankeyPageState extends State<SankeyPage> {
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
-                children: selected.map((String value) {
-                  return InputChip(
-                    label: Text(value),
-                    onDeleted: () {
-                      final List<String> updated =
-                          List<String>.of(selected)..remove(value);
-                      setState(() {
-                        activeController.text = updated.join(', ');
-                        _generatedFlowText = null;
-                      });
-                    },
-                  );
-                }).toList(growable: false),
+                children: selected
+                    .map((String value) {
+                      return InputChip(
+                        label: Text(value),
+                        onDeleted: () {
+                          final List<String> updated = List<String>.of(selected)
+                            ..remove(value);
+                          setState(() {
+                            activeController.text = updated.join(', ');
+                            _generatedFlowText = null;
+                          });
+                        },
+                      );
+                    })
+                    .toList(growable: false),
               ),
             ],
           ],
@@ -1099,10 +1114,7 @@ class _SankeyPageState extends State<SankeyPage> {
                     includeController: _includeTags,
                     excludeController: _excludeTags,
                   ),
-                  _amountField(
-                    'Minimum transaction amount',
-                    _minTransaction,
-                  ),
+                  _amountField('Minimum transaction amount', _minTransaction),
                   _amountField(
                     'Minimum account total (needs accounts)',
                     _minAccount,

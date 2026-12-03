@@ -120,7 +120,9 @@ class SankeyOptions {
       throw ArgumentError('The end date must not be before the start date.');
     }
     if (includeAccounts.isNotEmpty && excludeAccounts.isNotEmpty) {
-      throw ArgumentError('Choose either included or excluded accounts, not both.');
+      throw ArgumentError(
+        'Choose either included or excluded accounts, not both.',
+      );
     }
     if (includeIncomeCategories.isNotEmpty &&
         excludeIncomeCategories.isNotEmpty) {
@@ -135,7 +137,9 @@ class SankeyOptions {
       );
     }
     if (includeBudgetNames.isNotEmpty && excludeBudgets.isNotEmpty) {
-      throw ArgumentError('Choose either included or excluded budgets, not both.');
+      throw ArgumentError(
+        'Choose either included or excluded budgets, not both.',
+      );
     }
     if (includeTags.isNotEmpty && excludeTags.isNotEmpty) {
       throw ArgumentError(
