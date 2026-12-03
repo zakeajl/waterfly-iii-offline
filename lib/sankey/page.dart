@@ -48,7 +48,6 @@ class _SankeyPageState extends State<SankeyPage> {
     final DateTime now = DateTime.now();
     _startDate = DateTime(now.year, now.month);
     _endDate = DateTime(now.year, now.month + 1, 0);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _generate());
   }
 
   @override
@@ -127,7 +126,7 @@ class _SankeyPageState extends State<SankeyPage> {
     });
   }
 
-  Future<void> _generate() async {
+  Future<void> _generate({bool openWeb = false}) async {
     if (_loading) return;
     final FireflyService firefly = context.read<FireflyService>();
     final String? scope = firefly.offlineScope;
@@ -181,6 +180,9 @@ class _SankeyPageState extends State<SankeyPage> {
         _diagram = diagram;
         _loadedTransactionCount = transactions.length;
       });
+      if (openWeb && mounted) {
+        await _openSankeyMatic(diagram);
+      }
     } on FormatException catch (error) {
       setState(() => _error = error.message.toString());
     } on ArgumentError catch (error) {
@@ -237,6 +239,38 @@ class _SankeyPageState extends State<SankeyPage> {
       );
     }
     return out.toString();
+  }
+
+  Future<void> _openSankeyMatic(SankeyDiagram diagram) async {
+    final String content = _formatSankeyMatic(diagram);
+    final bool? proceed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Open SankeyMATIC'),
+        content: const Text(
+          'The diagram data will be copied to your clipboard. '
+          'SankeyMATIC will open in your browser; paste the data there '
+          'to view and customize the diagram. No financial data is sent '
+          'automatically.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Copy and open'),
+          ),
+        ],
+      ),
+    );
+    if (proceed != true || !mounted) return;
+    await Clipboard.setData(ClipboardData(text: content));
+    await launchUrl(
+      Uri.parse('https://sankeymatic.com/build/'),
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   Future<void> _showExport(String format) async {
@@ -395,10 +429,22 @@ class _SankeyPageState extends State<SankeyPage> {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: OutlinedButton(
                           onPressed: () => _pickDate(start: true),
-                          icon: const Icon(Icons.calendar_today),
-                          label: Text(_date(_startDate)),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              const Icon(Icons.calendar_today, size: 18),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  _date(_startDate),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       const Padding(
@@ -406,10 +452,22 @@ class _SankeyPageState extends State<SankeyPage> {
                         child: Icon(Icons.arrow_forward, size: 18),
                       ),
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: OutlinedButton(
                           onPressed: () => _pickDate(start: false),
-                          icon: const Icon(Icons.event),
-                          label: Text(_date(_endDate)),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              const Icon(Icons.event, size: 18),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  _date(_endDate),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -488,7 +546,7 @@ class _SankeyPageState extends State<SankeyPage> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: _loading ? null : _generate,
+                      onPressed: _loading ? null : () => _generate(),
                       icon: _loading
                           ? const SizedBox(
                               width: 18,
@@ -496,7 +554,18 @@ class _SankeyPageState extends State<SankeyPage> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.auto_graph),
-                      label: Text(_loading ? 'Generating…' : 'Generate Sankey'),
+                      label: Text(_loading ? 'Generating locally…' : 'Generate locally'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _loading
+                          ? null
+                          : () => _generate(openWeb: true),
+                      icon: const Icon(Icons.open_in_browser),
+                      label: const Text('Generate and customize on SankeyMATIC'),
                     ),
                   ),
                 ],
