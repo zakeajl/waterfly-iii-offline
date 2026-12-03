@@ -23,14 +23,10 @@ class SankeyChart extends StatelessWidget {
         final double availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : layout.width;
-        final double canvasWidth = math.max(
-          layout.width,
-          availableWidth,
-        ).toDouble();
-        final double viewportHeight = math.min(
-          560.0,
-          layout.height,
-        ).toDouble();
+        final double canvasWidth = math
+            .max(layout.width, availableWidth)
+            .toDouble();
+        final double viewportHeight = math.min(560.0, layout.height).toDouble();
 
         // Give both scroll views explicit dimensions. Without these, the
         // nested horizontal/vertical scroll views can pass loose constraints
