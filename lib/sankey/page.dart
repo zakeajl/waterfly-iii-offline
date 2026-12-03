@@ -257,8 +257,9 @@ class _SankeyPageState extends State<SankeyPage> {
       return;
     }
 
-    final String? compressed =
-        LZString.compressToEncodedURIComponentSync(diagramText);
+    final String? compressed = LZString.compressToEncodedURIComponentSync(
+      diagramText,
+    );
     if (compressed == null || compressed.isEmpty) {
       throw StateError('Could not compress the Sankey diagram.');
     }
