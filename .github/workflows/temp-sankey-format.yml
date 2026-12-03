@@ -1,0 +1,26 @@
+name: Temporary Sankey formatter export
+
+on:
+  push:
+    branches:
+      - feature/offline-read-cache
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Flutter
+        uses: ./.github/actions/setup_env
+        with:
+          java-version: 17.x
+      - name: Format Sankey source
+        run: dart format lib/sankey/page.dart
+      - name: Upload formatted source
+        uses: actions/upload-artifact@v4
+        with:
+          name: formatted-sankey-page
+          path: lib/sankey/page.dart
