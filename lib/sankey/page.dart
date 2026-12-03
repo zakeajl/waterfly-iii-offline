@@ -275,8 +275,9 @@ class _SankeyPageState extends State<SankeyPage> {
         minCategoryGroupingAmount: _number(_groupCategories),
       );
 
-      final SankeyDiagram diagram =
-          SankeyProcessor(options).processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(
+        options,
+      ).processTransactions(transactions);
       if (diagram.links.isEmpty) {
         throw StateError(
           'No flows were found. Check the selected period and filters.',
