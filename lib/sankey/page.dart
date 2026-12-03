@@ -43,7 +43,7 @@ class _SankeyPageState extends State<SankeyPage> {
   final TextEditingController _includeAccounts = TextEditingController();
   final TextEditingController _includeIncomeCategories = TextEditingController();
   final TextEditingController _includeExpenseCategories = TextEditingController();
-  final TextEditingController _includeBudgets = TextEditingController();
+  final TextEditingController _includeBudgetNames = TextEditingController();
   final TextEditingController _excludeAccounts = TextEditingController();
   final TextEditingController _excludeIncomeCategories = TextEditingController();
   final TextEditingController _excludeExpenseCategories = TextEditingController();
@@ -75,7 +75,7 @@ class _SankeyPageState extends State<SankeyPage> {
     _includeAccounts.dispose();
     _includeIncomeCategories.dispose();
     _includeExpenseCategories.dispose();
-    _includeBudgets.dispose();
+    _includeBudgetNames.dispose();
     _excludeAccounts.dispose();
     _excludeIncomeCategories.dispose();
     _excludeExpenseCategories.dispose();
@@ -321,7 +321,7 @@ class _SankeyPageState extends State<SankeyPage> {
             ? const <String>[]
             : _list(_excludeExpenseCategories),
         includeBudgetNames: _budgetsIncludeMode
-            ? _list(_includeBudgets)
+            ? _list(_includeBudgetNames)
             : const <String>[],
         excludeBudgets: _budgetsIncludeMode
             ? const <String>[]
@@ -580,17 +580,29 @@ class _SankeyPageState extends State<SankeyPage> {
     required TextEditingController controller,
   }) async {
     if (_loadingFilters || _loading) return;
+    if (kind == 'incomeCategories' ||
+        kind == 'expenseCategories' ||
+        kind == 'tags') {
+      try {
+        _readDateRange();
+      } on FormatException catch (error) {
+        setState(() {
+          _error = error.message.toString();
+          _status = null;
+        });
+        return;
+      }
+    }
+    final FireflyService firefly = context.read<FireflyService>();
     setState(() {
       _loadingFilters = true;
-      _status = 'Loading $label from Firefly III…';
+      _status = 'Loading $label from ${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
       _error = null;
     });
     try {
-      final List<String> sorted = await _loadExclusionNames(
-        context.read<FireflyService>(), kind,
-      );
+      final List<String> sorted = await _loadExclusionNames(firefly, kind);
       if (sorted.isEmpty) {
-        throw StateError('Firefly III returned no $label.');
+        throw StateError('No $label are available for the selected data.');
       }
       if (!mounted) return;
       String search = '';
@@ -1021,9 +1033,9 @@ class _SankeyPageState extends State<SankeyPage> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Include budgets'),
-                    value: _includeBudgets,
+                    value: _includeBudgetNames,
                     onChanged: (bool value) => setState(() {
-                      _includeBudgets = value;
+                      _includeBudgetNames = value;
                     }),
                   ),
                   const Divider(height: 28),
@@ -1073,7 +1085,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       _budgetsIncludeMode = value;
                       _generatedFlowText = null;
                     }),
-                    includeController: _includeBudgets,
+                    includeController: _includeBudgetNames,
                     excludeController: _excludeBudgets,
                   ),
                   _filterSelector(
