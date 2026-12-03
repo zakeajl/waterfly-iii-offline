@@ -539,7 +539,6 @@ class _SankeyPageState extends State<SankeyPage> {
                       const SizedBox(height: 4),
                     ],
                   ),
-
                 ],
               ),
             ),
