@@ -1061,9 +1061,9 @@ class _SankeyPageState extends State<SankeyPage> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Include budgets'),
-                    value: _includeBudgetNames,
+                    value: _includeBudgets,
                     onChanged: (bool value) => setState(() {
-                      _includeBudgetNames = value;
+                      _includeBudgets = value;
                     }),
                   ),
                   const Divider(height: 28),
