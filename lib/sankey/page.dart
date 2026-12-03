@@ -219,9 +219,8 @@ class _SankeyPageState extends State<SankeyPage> {
         minAccountGroupingAmount: _number(_groupAccounts),
         minCategoryGroupingAmount: _number(_groupCategories),
       );
-      final SankeyDiagram diagram = SankeyProcessor(
-        options,
-      ).processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(options)
+          .processTransactions(transactions);
       if (!mounted) return;
       setState(() {
         _diagram = diagram;
@@ -481,13 +480,9 @@ class _SankeyPageState extends State<SankeyPage> {
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    onPressed: _loading
-                        ? null
-                        : () => _generate(openWeb: true),
+                    onPressed: _loading ? null : () => _generate(openWeb: true),
                     icon: const Icon(Icons.open_in_browser),
-                    label: const Text(
-                      'Generate and customize on SankeyMATIC',
-                    ),
+                    label: const Text('Generate and customize on SankeyMATIC'),
                   ),
                 ],
               ),
