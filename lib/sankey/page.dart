@@ -76,7 +76,7 @@ class _SankeyPageState extends State<SankeyPage> {
     if (parsed == null || parsed < 0) {
       throw FormatException('Invalid positive number: $value');
     }
-    return parsed;
+    return parsed == 0 ? null : parsed;
   }
 
   Future<void> _pickDateRange() async {
@@ -366,30 +366,6 @@ class _SankeyPageState extends State<SankeyPage> {
       <String, String>{'i': compressed},
     );
 
-    final bool? proceed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Open diagram in SankeyMATIC?'),
-        content: const Text(
-          'The generated flow names and amounts for the selected period '
-          'will be included in the SankeyMATIC link. The link is compressed, '
-          'not encrypted, and may be retained in browser history or service '
-          'logs. Your full transaction archive and private notes are not sent.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Open SankeyMATIC'),
-          ),
-        ],
-      ),
-    );
-    if (proceed != true || !mounted) return false;
-
     final bool opened = await launchUrl(
       sankeyMaticUri,
       mode: LaunchMode.externalApplication,
@@ -443,8 +419,7 @@ class _SankeyPageState extends State<SankeyPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
-          // Keep generation controls at the very top of the page so they
-          // cannot be pushed below or obscured by the chart viewport.
+          // Keep the web-generation action at the top of the page.
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -468,7 +443,7 @@ class _SankeyPageState extends State<SankeyPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Applies all filters below and opens the editable diagram in your browser.',
+                    'Applies all filters below. Flow names and amounts are compressed into the SankeyMATIC URL, not encrypted.',
                     style: Theme.of(context).textTheme.bodySmall,
                     textAlign: TextAlign.center,
                   ),
@@ -592,6 +567,13 @@ class _SankeyPageState extends State<SankeyPage> {
                       _optionField('Exclude budgets', _excludeBudgets),
                       _optionField('Include tags', _includeTags),
                       _optionField('Exclude tags', _excludeTags),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          'Use either Include tags or Exclude tags, not both.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
                       _amountField(
                         'Minimum transaction amount',
                         _minTransaction,
