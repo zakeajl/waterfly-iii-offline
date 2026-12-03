@@ -6,21 +6,26 @@ on:
       - feature/offline-read-cache
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - name: Setup Flutter
         uses: ./.github/actions/setup_env
         with:
           java-version: 17.x
-      - name: Format Sankey source
-        run: dart format lib/sankey/page.dart
-      - name: Upload formatted source
-        uses: actions/upload-artifact@v4
-        with:
-          name: formatted-sankey-page
-          path: lib/sankey/page.dart
+      - name: Format and commit Sankey source
+        run: |
+          dart format lib/sankey/page.dart
+          if ! git diff --quiet -- lib/sankey/page.dart; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lib/sankey/page.dart
+            git commit -m "Apply Dart formatting to Sankey page"
+            git push origin HEAD:feature/offline-read-cache
+          fi
