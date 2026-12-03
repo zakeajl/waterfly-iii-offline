@@ -98,7 +98,7 @@ class _SankeyPageState extends State<SankeyPage> {
           return AlertDialog(
             title: const Text('Choose date range'),
             content: SizedBox(
-              width: 360,
+              width: double.maxFinite,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -132,6 +132,7 @@ class _SankeyPageState extends State<SankeyPage> {
                   SizedBox(
                     height: 330,
                     child: CalendarDatePicker(
+                      key: ValueKey<bool>(choosingStart),
                       initialDate: calendarDate,
                       firstDate: DateTime(1970, 1, 1),
                       lastDate: DateTime(2100, 12, 31),
@@ -584,7 +585,8 @@ class _SankeyPageState extends State<SankeyPage> {
         ),
       );
       if (result != null && mounted) {
-        controller.text = result.toList()..sort();
+        final List<String> sortedResult = result.toList()..sort();
+        controller.text = sortedResult.join(', ');
         setState(() {
           _status = null;
           _generatedFlowText = null;
@@ -598,7 +600,12 @@ class _SankeyPageState extends State<SankeyPage> {
         });
       }
     } finally {
-      if (mounted) setState(() => _loadingFilters = false);
+      if (mounted) {
+        setState(() {
+          _loadingFilters = false;
+          if (_error == null) _status = null;
+        });
+      }
     }
   }
 
@@ -691,8 +698,10 @@ class _SankeyPageState extends State<SankeyPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   FilledButton.icon(
-                    onPressed: _loading ? null : _generateAndOpenSankeyMatic,
-                    icon: _loading
+                    onPressed: _loading || _loadingFilters
+                        ? null
+                        : _generateAndOpenSankeyMatic,
+                    icon: _loading || _loadingFilters
                         ? const SizedBox(
                             width: 18,
                             height: 18,
@@ -700,8 +709,10 @@ class _SankeyPageState extends State<SankeyPage> {
                           )
                         : const Icon(Icons.open_in_browser),
                     label: Text(
-                      _loading
-                          ? 'Preparing diagram…'
+                      _loadingFilters
+                          ? 'Loading filters…'
+                          : _loading
+                              ? 'Preparing diagram…'
                           : 'Generate in SankeyMATIC',
                     ),
                   ),
