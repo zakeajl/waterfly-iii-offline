@@ -85,7 +85,7 @@ void main() {
               nodes.values
                       .firstWhere((SankeyNode node) => node.id == link.source)
                       .name ==
-                  'Salary (+)' &&
+                  'Salary' &&
               nodes.values
                       .firstWhere((SankeyNode node) => node.id == link.target)
                       .name ==

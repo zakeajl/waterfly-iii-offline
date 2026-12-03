@@ -150,7 +150,8 @@ class _SankeyPageState extends State<SankeyPage> {
         setState(() {
           _diagram = null;
           _loadedTransactionCount = 0;
-          _error = 'No local transaction history is available yet. Connect to Firefly III and download the full history in Settings.';
+          _error =
+              'No local transaction history is available yet. Connect to Firefly III and download the full history in Settings.';
         });
         return;
       }
@@ -172,8 +173,9 @@ class _SankeyPageState extends State<SankeyPage> {
         minAccountGroupingAmount: _number(_groupAccounts),
         minCategoryGroupingAmount: _number(_groupCategories),
       );
-      final SankeyDiagram diagram = SankeyProcessor(options)
-          .processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(
+        options,
+      ).processTransactions(transactions);
       if (!mounted) return;
       setState(() {
         _diagram = diagram;

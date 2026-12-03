@@ -317,10 +317,9 @@ class SettingsPageState extends State<SettingsPage>
                     subtitle = S.of(context).settingsNLServiceChecking;
                   }
                   return OpenContainer(
-                    openBuilder: (
-                      BuildContext context,
-                      Function closedContainer,
-                    ) => const SettingsNotifications(),
+                    openBuilder:
+                        (BuildContext context, Function closedContainer) =>
+                            const SettingsNotifications(),
                     openColor: Theme.of(context).cardColor,
                     closedColor: Theme.of(context).cardColor,
                     closedElevation: 0,
