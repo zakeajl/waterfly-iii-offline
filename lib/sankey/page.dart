@@ -190,57 +190,89 @@ class _SankeyPageState extends State<SankeyPage> {
     FireflyService firefly,
   ) async {
     final String? scope = firefly.offlineScope;
-    if (scope != null) {
-      final List<TransactionRead> archived = await firefly
-          .offlineTransactionStore
-          .loadAllTransactions(scope: scope);
-      if (archived.isNotEmpty) return archived;
+
+    Future<List<TransactionRead>> loadOfflineArchive() async {
+      if (scope == null) return <TransactionRead>[];
+      return firefly.offlineTransactionStore.loadAllTransactions(
+        scope: scope,
+      );
     }
 
     if (firefly.isOfflineSession || !firefly.hasApi) {
+      final List<TransactionRead> archived = await loadOfflineArchive();
+      if (archived.isNotEmpty) return archived;
       throw StateError(
         'No complete offline transaction archive is available. '
         'Reconnect to Firefly III and finish the full-history sync in Settings.',
       );
     }
 
-    // The background archive sync may still be running on first launch.
-    // Fetch the selected period directly while the session is online.
-    const int pageSize = 100;
-    final List<TransactionRead> downloaded = <TransactionRead>[];
-    int page = 1;
-    while (true) {
-      final response = await firefly.api.v1TransactionsGet(
-        page: page,
-        limit: pageSize,
-        start: DateFormat('yyyy-MM-dd').format(_startDate),
-        end: DateFormat('yyyy-MM-dd').format(_endDate),
-        type: .all,
-      );
-      if (!response.isSuccessful || response.body == null) {
-        throw StateError(
-          'Firefly III could not load transactions (HTTP ${response.statusCode}).',
+    // Match the upstream generator: fetch only transactions for the selected
+    // date range when online. The encrypted full-history snapshot is fallback
+    // storage for network outages, not the primary online source.
+    try {
+      const int pageSize = 100;
+      final List<TransactionRead> downloaded = <TransactionRead>[];
+      int page = 1;
+      while (true) {
+        final response = await firefly.api.v1TransactionsGet(
+          page: page,
+          limit: pageSize,
+          start: DateFormat('yyyy-MM-dd').format(_startDate),
+          end: DateFormat('yyyy-MM-dd').format(_endDate),
+          type: .all,
         );
+        if (!response.isSuccessful || response.body == null) {
+          throw StateError(
+            'Firefly III could not load transactions (HTTP ${response.statusCode}).',
+          );
+        }
+        final List<TransactionRead> batch = response.body!.data;
+        downloaded.addAll(batch);
+        if (mounted) {
+          setState(() {
+            _status = 'Loading transactions: ${downloaded.length}…';
+          });
+        }
+        final int? totalPages = response.body!.meta.pagination?.totalPages;
+        if (batch.isEmpty ||
+            (totalPages != null && page >= totalPages) ||
+            (totalPages == null && batch.length < pageSize)) {
+          break;
+        }
+        page++;
+        if (page > 10000) {
+          throw StateError(
+            'Transaction pagination exceeded the safety limit.',
+          );
+        }
       }
-      final List<TransactionRead> batch = response.body!.data;
-      downloaded.addAll(batch);
-      if (mounted) {
-        setState(() {
-          _status = 'Loading transactions: ${downloaded.length}…';
-        });
+      return downloaded;
+    } catch (error) {
+      final String description = error.toString().toLowerCase();
+      final bool networkUnavailable = firefly.isOfflineSession ||
+          description.contains('socketexception') ||
+          description.contains('handshakeexception') ||
+          description.contains('clientexception') ||
+          description.contains('connection refused') ||
+          description.contains('connection reset') ||
+          description.contains('failed host lookup') ||
+          description.contains('network is unreachable') ||
+          description.contains('timed out');
+      if (networkUnavailable) {
+        final List<TransactionRead> archived = await loadOfflineArchive();
+        if (archived.isNotEmpty) {
+          if (mounted) {
+            setState(() {
+              _status =
+                  'Firefly III is unavailable. Using the last encrypted offline snapshot.';
+            });
+          }
+          return archived;
+        }
       }
-      final int? totalPages = response.body!.meta.pagination?.totalPages;
-      if (batch.isEmpty ||
-          (totalPages != null && page >= totalPages) ||
-          (totalPages == null && batch.length < pageSize)) {
-        break;
-      }
-      page++;
-      if (page > 10000) {
-        throw StateError('Transaction pagination exceeded the safety limit.');
-      }
+      rethrow;
     }
-    return downloaded;
   }
 
   Future<void> _generateAndOpenSankeyMatic() async {
@@ -465,7 +497,7 @@ class _SankeyPageState extends State<SankeyPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Applies all filters below. Flow names and amounts are compressed into the SankeyMATIC URL, not encrypted.',
+                    'Applies all filters below. Only the resulting flow names and amounts go into the SankeyMATIC URL (compressed, not encrypted); the full archive and private notes stay in the app.',
                     style: Theme.of(context).textTheme.bodySmall,
                     textAlign: TextAlign.center,
                   ),
