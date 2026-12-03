@@ -539,34 +539,40 @@ class _SankeyPageState extends State<SankeyPage> {
                       const SizedBox(height: 4),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _loading ? null : () => _generate(),
-                      icon: _loading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.auto_graph),
-                      label: Text(
-                        _loading ? 'Generating locally…' : 'Generate locally',
-                      ),
+
+                ],
+              ),
+            ),
+          ),
+          // Keep generation actions immediately below the options card.
+          // This ensures they remain reachable even if the chart area is large.
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  FilledButton.icon(
+                    onPressed: _loading ? null : () => _generate(),
+                    icon: _loading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_graph),
+                    label: Text(
+                      _loading ? 'Generating locally…' : 'Generate locally',
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _loading
-                          ? null
-                          : () => _generate(openWeb: true),
-                      icon: const Icon(Icons.open_in_browser),
-                      label: const Text(
-                        'Generate and customize on SankeyMATIC',
-                      ),
+                  OutlinedButton.icon(
+                    onPressed: _loading
+                        ? null
+                        : () => _generate(openWeb: true),
+                    icon: const Icon(Icons.open_in_browser),
+                    label: const Text(
+                      'Generate and customize on SankeyMATIC',
                     ),
                   ),
                 ],
