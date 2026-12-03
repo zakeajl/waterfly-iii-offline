@@ -193,9 +193,7 @@ class _SankeyPageState extends State<SankeyPage> {
 
     Future<List<TransactionRead>> loadOfflineArchive() async {
       if (scope == null) return <TransactionRead>[];
-      return firefly.offlineTransactionStore.loadAllTransactions(
-        scope: scope,
-      );
+      return firefly.offlineTransactionStore.loadAllTransactions(scope: scope);
     }
 
     if (firefly.isOfflineSession || !firefly.hasApi) {
@@ -242,15 +240,14 @@ class _SankeyPageState extends State<SankeyPage> {
         }
         page++;
         if (page > 10000) {
-          throw StateError(
-            'Transaction pagination exceeded the safety limit.',
-          );
+          throw StateError('Transaction pagination exceeded the safety limit.');
         }
       }
       return downloaded;
     } catch (error) {
       final String description = error.toString().toLowerCase();
-      final bool networkUnavailable = firefly.isOfflineSession ||
+      final bool networkUnavailable =
+          firefly.isOfflineSession ||
           description.contains('socketexception') ||
           description.contains('handshakeexception') ||
           description.contains('clientexception') ||
