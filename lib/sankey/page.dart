@@ -219,8 +219,9 @@ class _SankeyPageState extends State<SankeyPage> {
         minAccountGroupingAmount: _number(_groupAccounts),
         minCategoryGroupingAmount: _number(_groupCategories),
       );
-      final SankeyDiagram diagram = SankeyProcessor(options)
-          .processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(
+        options,
+      ).processTransactions(transactions);
       if (!mounted) return;
       setState(() {
         _diagram = diagram;
