@@ -107,15 +107,24 @@ class _SankeyPageState extends State<SankeyPage> {
                     onPressed: (int index) =>
                         setDialogState(() => choosingStart = index == 0),
                     borderRadius: BorderRadius.circular(12),
-                    constraints: const BoxConstraints(minHeight: 44, minWidth: 145),
+                    constraints: const BoxConstraints(
+                      minHeight: 44,
+                      minWidth: 145,
+                    ),
                     children: <Widget>[
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text('From\n${_date(draftStart)}', textAlign: TextAlign.center),
+                        child: Text(
+                          'From\n${_date(draftStart)}',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text('To\n${_date(draftEnd)}', textAlign: TextAlign.center),
+                        child: Text(
+                          'To\n${_date(draftEnd)}',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ],
                   ),
@@ -131,10 +140,12 @@ class _SankeyPageState extends State<SankeyPage> {
                         setDialogState(() {
                           if (choosingStart) {
                             draftStart = date;
-                            if (draftEnd.isBefore(draftStart)) draftEnd = draftStart;
+                            if (draftEnd.isBefore(draftStart))
+                              draftEnd = draftStart;
                           } else {
                             draftEnd = date;
-                            if (draftStart.isAfter(draftEnd)) draftStart = draftEnd;
+                            if (draftStart.isAfter(draftEnd))
+                              draftStart = draftEnd;
                           }
                         });
                       },
@@ -273,8 +284,7 @@ class _SankeyPageState extends State<SankeyPage> {
         if (archived.isNotEmpty) {
           if (mounted) {
             setState(() {
-              _status =
-                  'Firefly III is unavailable. Using the last encrypted offline snapshot.';
+              _status = 'Firefly III is unavailable. Using the last encrypted offline snapshot.';
             });
           }
           return archived;
@@ -321,9 +331,8 @@ class _SankeyPageState extends State<SankeyPage> {
         minCategoryGroupingAmount: _number(_groupCategories),
       );
 
-      final SankeyDiagram diagram = SankeyProcessor(
-        options,
-      ).processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(options)
+          .processTransactions(transactions);
       if (diagram.links.isEmpty) {
         throw StateError(
           'No flows were found. Check the selected period and filters.',
@@ -378,7 +387,9 @@ class _SankeyPageState extends State<SankeyPage> {
       final SankeyNode? source = nodes[link.source];
       final SankeyNode? target = nodes[link.target];
       if (source == null || target == null) continue;
-      out.writeln('${source.name} [${link.value.toStringAsFixed(2)}] ${target.name}');
+      out.writeln(
+        '${source.name} [${link.value.toStringAsFixed(2)}] ${target.name}',
+      );
     }
     return out.toString().trim();
   }
@@ -391,8 +402,9 @@ class _SankeyPageState extends State<SankeyPage> {
     // SankeyMATIC parses these settings from the compressed input.
     final String diagramText =
         '$flowText\n\n// === Settings ===\nsize w 1500\nsize h 1500';
-    final String? compressed =
-        LZString.compressToEncodedURIComponentSync(diagramText);
+    final String? compressed = LZString.compressToEncodedURIComponentSync(
+      diagramText,
+    );
     if (compressed == null || compressed.isEmpty) {
       throw StateError('Could not compress the Sankey diagram.');
     }
@@ -443,22 +455,39 @@ class _SankeyPageState extends State<SankeyPage> {
       final List<TransactionRead> transactions =
           await _loadTransactionsForGeneration(context.read<FireflyService>());
       final Set<String> available = <String>{};
-      final DateTime start = DateTime(_startDate.year, _startDate.month, _startDate.day);
-      final DateTime end = DateTime(_endDate.year, _endDate.month, _endDate.day);
+      final DateTime start = DateTime(
+        _startDate.year,
+        _startDate.month,
+        _startDate.day,
+      );
+      final DateTime end = DateTime(
+        _endDate.year,
+        _endDate.month,
+        _endDate.day,
+      );
       for (final TransactionRead transaction in transactions) {
-        for (final TransactionSplit split in transaction.attributes.transactions) {
-          final DateTime date = DateTime(split.date.year, split.date.month, split.date.day);
+        for (final TransactionSplit split
+            in transaction.attributes.transactions) {
+          final DateTime date = DateTime(
+            split.date.year,
+            split.date.month,
+            split.date.day,
+          );
           if (date.isBefore(start) || date.isAfter(end)) continue;
           switch (kind) {
             case 'accounts':
-              if (split.sourceName?.trim().isNotEmpty == true) available.add(split.sourceName!.trim());
-              if (split.destinationName?.trim().isNotEmpty == true) available.add(split.destinationName!.trim());
+              if (split.sourceName?.trim().isNotEmpty == true)
+                available.add(split.sourceName!.trim());
+              if (split.destinationName?.trim().isNotEmpty == true)
+                available.add(split.destinationName!.trim());
               break;
             case 'categories':
-              if (split.categoryName?.trim().isNotEmpty == true) available.add(split.categoryName!.trim());
+              if (split.categoryName?.trim().isNotEmpty == true)
+                available.add(split.categoryName!.trim());
               break;
             case 'budgets':
-              if (split.budgetName?.trim().isNotEmpty == true) available.add(split.budgetName!.trim());
+              if (split.budgetName?.trim().isNotEmpty == true)
+                available.add(split.budgetName!.trim());
               break;
           }
         }
@@ -475,7 +504,10 @@ class _SankeyPageState extends State<SankeyPage> {
         builder: (BuildContext dialogContext) => StatefulBuilder(
           builder: (BuildContext dialogContext, StateSetter setDialogState) {
             final List<String> visible = sorted
-                .where((String value) => value.toLowerCase().contains(search.toLowerCase()))
+                .where(
+                  (String value) =>
+                      value.toLowerCase().contains(search.toLowerCase()),
+                )
                 .toList(growable: false);
             return AlertDialog(
               title: Text('Exclude $label'),
@@ -491,13 +523,16 @@ class _SankeyPageState extends State<SankeyPage> {
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
-                      onChanged: (String value) => setDialogState(() => search = value),
+                      onChanged: (String value) =>
+                          setDialogState(() => search = value),
                     ),
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text('${selected.length} selected',
-                          style: Theme.of(dialogContext).textTheme.bodySmall),
+                      child: Text(
+                        '${selected.length} selected',
+                        style: Theme.of(dialogContext).textTheme.bodySmall,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Expanded(
@@ -512,7 +547,8 @@ class _SankeyPageState extends State<SankeyPage> {
                                   contentPadding: EdgeInsets.zero,
                                   value: selected.contains(value),
                                   title: Text(value),
-                                  controlAffinity: ListTileControlAffinity.leading,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
                                   onChanged: (bool? checked) {
                                     setDialogState(() {
                                       if (checked == true) {
@@ -591,10 +627,10 @@ class _SankeyPageState extends State<SankeyPage> {
               onPressed: _loadingFilters || _loading
                   ? null
                   : () => _chooseExclusions(
-                        label: label,
-                        kind: kind,
-                        controller: controller,
-                      ),
+                      label: label,
+                      kind: kind,
+                      controller: controller,
+                    ),
               icon: const Icon(Icons.checklist),
               label: const Text('Choose from transactions'),
             ),
@@ -646,7 +682,9 @@ class _SankeyPageState extends State<SankeyPage> {
         padding: const EdgeInsets.all(16),
         children: <Widget>[
           // Keep the web-generation action at the top of the page.
-          Card(color: Colors.transparent, elevation: 0,
+          Card(
+            color: Colors.transparent,
+            elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -685,8 +723,10 @@ class _SankeyPageState extends State<SankeyPage> {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      Text('Generated flows',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        'Generated flows',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       const Spacer(),
                       TextButton.icon(
                         onPressed: () async {
@@ -695,7 +735,9 @@ class _SankeyPageState extends State<SankeyPage> {
                           );
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Flows copied to clipboard.')),
+                              const SnackBar(
+                                content: Text('Flows copied to clipboard.'),
+                              ),
                             );
                           }
                         },
@@ -707,13 +749,18 @@ class _SankeyPageState extends State<SankeyPage> {
                   const SizedBox(height: 4),
                   SelectableText(
                     _generatedFlowText!,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
             ),
           if (_status != null || _error != null)
-            Card(color: Colors.transparent, elevation: 0,
+            Card(
+              color: Colors.transparent,
+              elevation: 0,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(
@@ -740,7 +787,9 @@ class _SankeyPageState extends State<SankeyPage> {
                 ),
               ),
             ),
-          Card(color: Colors.transparent, elevation: 0,
+          Card(
+            color: Colors.transparent,
+            elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -824,7 +873,11 @@ class _SankeyPageState extends State<SankeyPage> {
                     title: const Text('Filters and thresholds'),
                     children: <Widget>[
                       _exclusionField('accounts', 'accounts', _excludeAccounts),
-                      _exclusionField('categories', 'categories', _excludeCategories),
+                      _exclusionField(
+                        'categories',
+                        'categories',
+                        _excludeCategories,
+                      ),
                       _exclusionField('budgets', 'budgets', _excludeBudgets),
                       _optionField('Include tags', _includeTags),
                       _optionField('Exclude tags', _excludeTags),
