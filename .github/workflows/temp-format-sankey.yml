@@ -1,0 +1,31 @@
+name: Temporary pinned Sankey formatter
+
+on:
+  push:
+    branches:
+      - feature/offline-read-cache
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up project Flutter environment
+        uses: ./.github/actions/setup_env
+        with:
+          java-version: 17.x
+      - name: Format Sankey page
+        run: dart format lib/sankey/page.dart
+      - name: Commit formatting when needed
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lib/sankey/page.dart
+            git commit -m "Format Sankey page with project SDK"
+            git push
+          fi
