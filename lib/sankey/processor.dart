@@ -78,9 +78,13 @@ class SankeyOptions {
     this.withAssets = false,
     this.includeCategories = true,
     this.includeBudgets = true,
+    this.includeAccounts = const <String>[],
     this.excludeAccounts = const <String>[],
+    this.includeIncomeCategories = const <String>[],
     this.excludeIncomeCategories = const <String>[],
+    this.includeExpenseCategories = const <String>[],
     this.excludeExpenseCategories = const <String>[],
+    this.includeBudgetNames = const <String>[],
     this.excludeBudgets = const <String>[],
     this.includeTags = const <String>[],
     this.excludeTags = const <String>[],
@@ -96,9 +100,13 @@ class SankeyOptions {
   final bool withAssets;
   final bool includeCategories;
   final bool includeBudgets;
+  final List<String> includeAccounts;
   final List<String> excludeAccounts;
+  final List<String> includeIncomeCategories;
   final List<String> excludeIncomeCategories;
+  final List<String> includeExpenseCategories;
   final List<String> excludeExpenseCategories;
+  final List<String> includeBudgetNames;
   final List<String> excludeBudgets;
   final List<String> includeTags;
   final List<String> excludeTags;
@@ -110,6 +118,24 @@ class SankeyOptions {
   void validate() {
     if (endDate.isBefore(startDate)) {
       throw ArgumentError('The end date must not be before the start date.');
+    }
+    if (includeAccounts.isNotEmpty && excludeAccounts.isNotEmpty) {
+      throw ArgumentError('Choose either included or excluded accounts, not both.');
+    }
+    if (includeIncomeCategories.isNotEmpty &&
+        excludeIncomeCategories.isNotEmpty) {
+      throw ArgumentError(
+        'Choose either included or excluded income categories, not both.',
+      );
+    }
+    if (includeExpenseCategories.isNotEmpty &&
+        excludeExpenseCategories.isNotEmpty) {
+      throw ArgumentError(
+        'Choose either included or excluded expense categories, not both.',
+      );
+    }
+    if (includeBudgetNames.isNotEmpty && excludeBudgets.isNotEmpty) {
+      throw ArgumentError('Choose either included or excluded budgets, not both.');
     }
     if (includeTags.isNotEmpty && excludeTags.isNotEmpty) {
       throw ArgumentError(
@@ -250,17 +276,28 @@ class SankeyProcessor {
         options.excludeAccounts.contains(destination)) {
       return true;
     }
-    if (category.isNotEmpty) {
-      if (split.type == enums.TransactionTypeProperty.deposit &&
-          options.excludeIncomeCategories.contains(category)) {
-        return true;
-      }
-      if (split.type == enums.TransactionTypeProperty.withdrawal &&
-          options.excludeExpenseCategories.contains(category)) {
+    if (options.includeAccounts.isNotEmpty &&
+        !options.includeAccounts.contains(source) &&
+        !options.includeAccounts.contains(destination)) {
+      return true;
+    }
+    if (split.type == enums.TransactionTypeProperty.deposit) {
+      if (options.excludeIncomeCategories.contains(category)) return true;
+      if (options.includeIncomeCategories.isNotEmpty &&
+          !options.includeIncomeCategories.contains(category)) {
         return true;
       }
     }
-    if (budget.isNotEmpty && options.excludeBudgets.contains(budget)) {
+    if (split.type == enums.TransactionTypeProperty.withdrawal) {
+      if (options.excludeExpenseCategories.contains(category)) return true;
+      if (options.includeExpenseCategories.isNotEmpty &&
+          !options.includeExpenseCategories.contains(category)) {
+        return true;
+      }
+    }
+    if (options.excludeBudgets.contains(budget)) return true;
+    if (options.includeBudgetNames.isNotEmpty &&
+        !options.includeBudgetNames.contains(budget)) {
       return true;
     }
     if (options.includeTags.isNotEmpty &&
