@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:lzstring/lzstring.dart';
 import 'package:provider/provider.dart';
@@ -9,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:waterflyiii/auth.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 
-import 'chart.dart';
 import 'processor.dart';
 
 class SankeyPage extends StatefulWidget {
@@ -29,9 +25,7 @@ class _SankeyPageState extends State<SankeyPage> {
   bool _includeBudgets = true;
   bool _loading = false;
 
-  SankeyDiagram? _diagram;
   String? _error;
-  int _loadedTransactionCount = 0;
   String? _status;
 
   final TextEditingController _excludeAccounts = TextEditingController();
@@ -86,20 +80,82 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   Future<void> _pickDateRange() async {
-    final DateTimeRange? selected = await showDateRangePicker(
+    DateTime draftStart = _startDate;
+    DateTime draftEnd = _endDate;
+
+    final DateTimeRange? selected = await showDialog<DateTimeRange>(
       context: context,
-      firstDate: DateTime(1970, 1, 1),
-      lastDate: DateTime(2100, 12, 31),
-      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
-      helpText: 'Select Sankey period',
-      saveText: 'Apply',
+      builder: (BuildContext dialogContext) => StatefulBuilder(
+        builder: (BuildContext dialogContext, StateSetter setDialogState) =>
+            AlertDialog(
+              title: const Text('Custom date range'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Text('Choose any start and end date.'),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text('From  ${_date(draftStart)}'),
+                    onPressed: () async {
+                      final DateTime? date = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: draftStart,
+                        firstDate: DateTime(1970, 1, 1),
+                        lastDate: DateTime(2100, 12, 31),
+                        helpText: 'Select start date',
+                      );
+                      if (date == null) return;
+                      setDialogState(() {
+                        draftStart = date;
+                        if (draftEnd.isBefore(draftStart)) {
+                          draftEnd = draftStart;
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.event),
+                    label: Text('To  ${_date(draftEnd)}'),
+                    onPressed: () async {
+                      final DateTime? date = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: draftEnd,
+                        firstDate: draftStart,
+                        lastDate: DateTime(2100, 12, 31),
+                        helpText: 'Select end date',
+                      );
+                      if (date == null) return;
+                      setDialogState(() => draftEnd = date);
+                    },
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(
+                    dialogContext,
+                    DateTimeRange(start: draftStart, end: draftEnd),
+                  ),
+                  child: const Text('Apply range'),
+                ),
+              ],
+            ),
+      ),
     );
+
     if (selected == null || !mounted) return;
     setState(() {
       _startDate = selected.start;
       _endDate = selected.end;
-      _diagram = null;
       _status = null;
+      _error = null;
     });
   }
 
@@ -184,15 +240,15 @@ class _SankeyPageState extends State<SankeyPage> {
     return downloaded;
   }
 
-  Future<void> _generate({bool openWeb = false}) async {
+  Future<void> _generateAndOpenSankeyMatic() async {
     if (_loading) return;
     final FireflyService firefly = context.read<FireflyService>();
     setState(() {
       _loading = true;
       _error = null;
-      _status = 'Preparing transaction data…';
-      _diagram = null;
+      _status = 'Loading transactions for the selected period…';
     });
+
     try {
       final List<TransactionRead> transactions =
           await _loadTransactionsForGeneration(firefly);
@@ -219,20 +275,27 @@ class _SankeyPageState extends State<SankeyPage> {
         minAccountGroupingAmount: _number(_groupAccounts),
         minCategoryGroupingAmount: _number(_groupCategories),
       );
-      final SankeyDiagram diagram = SankeyProcessor(
-        options,
-      ).processTransactions(transactions);
+
+      final SankeyDiagram diagram =
+          SankeyProcessor(options).processTransactions(transactions);
+      if (diagram.links.isEmpty) {
+        throw StateError(
+          'No flows were found. Check the selected period and filters.',
+        );
+      }
       if (!mounted) return;
       setState(() {
-        _diagram = diagram;
-        _loadedTransactionCount = transactions.length;
-        _status = diagram.links.isEmpty
-            ? 'No flows found for this period and these filters.'
-            : 'Generated ${diagram.links.length} flows from ${transactions.length} transactions.';
+        _status =
+            'Prepared ${diagram.links.length} flows from ${transactions.length} transactions. Opening SankeyMATIC…';
       });
-      if (openWeb && mounted) {
-        await _openSankeyMatic(diagram);
-      }
+
+      final bool opened = await _openSankeyMatic(diagram);
+      if (!mounted) return;
+      setState(() {
+        _status = opened
+            ? 'SankeyMATIC opened with your filtered diagram.'
+            : 'Diagram prepared. Opening was cancelled.';
+      });
     } on FormatException catch (error) {
       if (mounted) {
         setState(() {
@@ -306,7 +369,7 @@ class _SankeyPageState extends State<SankeyPage> {
     return out.toString();
   }
 
-  Future<void> _openSankeyMatic(SankeyDiagram diagram) async {
+  Future<bool> _openSankeyMatic(SankeyDiagram diagram) async {
     final String diagramText = _formatSankeyMatic(diagram)
         .split('\n')
         .where(
@@ -315,10 +378,7 @@ class _SankeyPageState extends State<SankeyPage> {
         )
         .join('\n');
     if (diagramText.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('There are no flows to send.')),
-      );
-      return;
+      throw StateError('There are no flows to send to SankeyMATIC.');
     }
 
     final String? compressed = LZString.compressToEncodedURIComponentSync(
@@ -336,13 +396,12 @@ class _SankeyPageState extends State<SankeyPage> {
     final bool? proceed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Send diagram to SankeyMATIC?'),
+        title: const Text('Open diagram in SankeyMATIC?'),
         content: const Text(
-          'To open the editable diagram directly, its flows, names and amounts '
-          'for the selected period will be sent to SankeyMATIC in the link. '
-          'The data is compressed, not encrypted, and the URL may remain in '
-          'browser history or service logs. Only the generated diagram is '
-          'sent, not your full transaction archive or private notes.',
+          'The generated flow names and amounts for the selected period '
+          'will be included in the SankeyMATIC link. The link is compressed, '
+          'not encrypted, and may be retained in browser history or service '
+          'logs. Your full transaction archive and private notes are not sent.',
         ),
         actions: <Widget>[
           TextButton(
@@ -351,12 +410,12 @@ class _SankeyPageState extends State<SankeyPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Send and open'),
+            child: const Text('Open SankeyMATIC'),
           ),
         ],
       ),
     );
-    if (proceed != true || !mounted) return;
+    if (proceed != true || !mounted) return false;
 
     final bool opened = await launchUrl(
       sankeyMaticUri,
@@ -367,51 +426,7 @@ class _SankeyPageState extends State<SankeyPage> {
         const SnackBar(content: Text('Could not open SankeyMATIC.')),
       );
     }
-  }
-
-  Future<void> _showExport(String format) async {
-    final SankeyDiagram? diagram = _diagram;
-    if (diagram == null) return;
-    final String content = switch (format) {
-      'json' => JsonEncoder.withIndent('  ').convert(diagram.toJson()),
-      'readable' => _formatReadable(diagram),
-      _ => _formatSankeyMatic(diagram),
-    };
-
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text('Export $format'),
-        content: SizedBox(
-          width: 640,
-          child: SingleChildScrollView(
-            child: SelectableText(
-              content,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-          FilledButton.tonalIcon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: content));
-              if (dialogContext.mounted) {
-                Navigator.pop(dialogContext);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Diagram text copied')),
-                );
-              }
-            },
-            icon: const Icon(Icons.copy),
-            label: const Text('Copy'),
-          ),
-        ],
-      ),
-    );
+    return opened;
   }
 
   Widget _optionField(
@@ -451,9 +466,6 @@ class _SankeyPageState extends State<SankeyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final SankeyDiagram? diagram = _diagram;
-    final FireflyService firefly = context.watch<FireflyService>();
-
     return Scaffold(
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -467,23 +479,25 @@ class _SankeyPageState extends State<SankeyPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   FilledButton.icon(
-                    onPressed: _loading ? null : () => _generate(),
+                    onPressed: _loading ? null : _generateAndOpenSankeyMatic,
                     icon: _loading
                         ? const SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.auto_graph),
+                        : const Icon(Icons.open_in_browser),
                     label: Text(
-                      _loading ? 'Generating locally…' : 'Generate locally',
+                      _loading
+                          ? 'Preparing diagram…'
+                          : 'Generate in SankeyMATIC',
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _loading ? null : () => _generate(openWeb: true),
-                    icon: const Icon(Icons.open_in_browser),
-                    label: const Text('Generate and customize on SankeyMATIC'),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Applies all filters below and opens the editable diagram in your browser.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
@@ -567,7 +581,6 @@ class _SankeyPageState extends State<SankeyPage> {
                     value: _withAccounts,
                     onChanged: (bool value) => setState(() {
                       _withAccounts = value;
-                      _diagram = null;
                     }),
                   ),
                   SwitchListTile(
@@ -632,86 +645,6 @@ class _SankeyPageState extends State<SankeyPage> {
               ),
             ),
           ),
-          if (diagram != null) ...<Widget>[
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    Text(
-                      '${diagram.nodes.length} nodes · ${diagram.links.length} flows',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      '$_loadedTransactionCount transactions scanned',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    Text(
-                      'Main currency: ${diagram.currency}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: SizedBox(
-                  height: 560,
-                  child: SankeyChart(diagram: diagram),
-                ),
-              ),
-            ),
-            Card(
-              child: Column(
-                children: <Widget>[
-                  ListTile(
-                    title: const Text('Open in SankeyMATIC'),
-                    subtitle: const Text(
-                      'Send the generated flows and open the editable diagram.',
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Send and open SankeyMATIC',
-                      icon: const Icon(Icons.open_in_new),
-                      onPressed: () {
-                        final SankeyDiagram? current = _diagram;
-                        if (current != null) _openSankeyMatic(current);
-                      },
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    title: const Text('Readable text'),
-                    trailing: IconButton(
-                      tooltip: 'Export readable text',
-                      icon: const Icon(Icons.copy),
-                      onPressed: () => _showExport('readable'),
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    title: const Text('JSON'),
-                    trailing: IconButton(
-                      tooltip: 'Export JSON',
-                      icon: const Icon(Icons.data_object),
-                      onPressed: () => _showExport('json'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (firefly.isOfflineSession)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-              child: Text(
-                'Generated entirely from the encrypted local transaction archive. '
-                'No Firefly III connection is needed.',
-              ),
-            ),
         ],
       ),
     );
