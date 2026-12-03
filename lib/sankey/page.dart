@@ -691,6 +691,7 @@ class _SankeyPageState extends State<SankeyPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
@@ -805,7 +806,7 @@ class _SankeyPageState extends State<SankeyPage> {
               ),
             ),
           Card(
-            color: Colors.transparent,
+            color: Theme.of(context).scaffoldBackgroundColor,
             elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -885,61 +886,61 @@ class _SankeyPageState extends State<SankeyPage> {
                       _includeBudgets = value;
                     }),
                   ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('Filters and thresholds'),
-                    children: <Widget>[
-                      _exclusionField('accounts', 'accounts', _excludeAccounts),
-                      _exclusionField(
-                        'income categories',
-                        'incomeCategories',
-                        _excludeIncomeCategories,
-                      ),
-                      _exclusionField(
-                        'expense categories',
-                        'expenseCategories',
-                        _excludeExpenseCategories,
-                      ),
-                      _exclusionField('budgets', 'budgets', _excludeBudgets),
-                      _optionField('Include tags', _includeTags),
-                      _optionField('Exclude tags', _excludeTags),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          'Use either Include tags or Exclude tags, not both.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      _amountField(
-                        'Minimum transaction amount',
-                        _minTransaction,
-                      ),
-                      _amountField(
-                        'Minimum account total (needs accounts)',
-                        _minAccount,
-                      ),
-                      _amountField(
-                        'Group accounts below amount (needs accounts)',
-                        _groupAccounts,
-                      ),
-                      _amountField(
-                        'Group categories below amount',
-                        _groupCategories,
-                      ),
-                      const SizedBox(height: 4),
-                    ],
+                  const Divider(height: 28),
+                  Text(
+                    'Filters and thresholds',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  const SizedBox(height: 12),
+                  _exclusionField('accounts', 'accounts', _excludeAccounts),
+                  _exclusionField(
+                    'income categories',
+                    'incomeCategories',
+                    _excludeIncomeCategories,
+                  ),
+                  _exclusionField(
+                    'expense categories',
+                    'expenseCategories',
+                    _excludeExpenseCategories,
+                  ),
+                  _exclusionField('budgets', 'budgets', _excludeBudgets),
+                  _optionField('Include tags', _includeTags),
+                  _optionField('Exclude tags', _excludeTags),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'Use either Include tags or Exclude tags, not both.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  _amountField(
+                    'Minimum transaction amount',
+                    _minTransaction,
+                  ),
+                  _amountField(
+                    'Minimum account total (needs accounts)',
+                    _minAccount,
+                  ),
+                  _amountField(
+                    'Group accounts below amount (needs accounts)',
+                    _groupAccounts,
+                  ),
+                  _amountField(
+                    'Group categories below amount',
+                    _groupCategories,
+                  ),
+
                   const SizedBox(height: 8),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('SankeyMATIC destination'),
-                    children: <Widget>[
-                      _optionField(
-                        'SankeyMATIC base URL',
-                        _sankeyMaticUrl,
-                        hint: 'https://sankeymatic.com',
-                      ),
-                    ],
+                  const Divider(height: 28),
+                  Text(
+                    'SankeyMATIC destination',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  _optionField(
+                    'SankeyMATIC base URL',
+                    _sankeyMaticUrl,
+                    hint: 'https://sankeymatic.com',
                   ),
                 ],
               ),
