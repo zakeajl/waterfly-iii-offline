@@ -79,7 +79,8 @@ class SankeyOptions {
     this.includeCategories = true,
     this.includeBudgets = true,
     this.excludeAccounts = const <String>[],
-    this.excludeCategories = const <String>[],
+    this.excludeIncomeCategories = const <String>[],
+    this.excludeExpenseCategories = const <String>[],
     this.excludeBudgets = const <String>[],
     this.includeTags = const <String>[],
     this.excludeTags = const <String>[],
@@ -96,7 +97,8 @@ class SankeyOptions {
   final bool includeCategories;
   final bool includeBudgets;
   final List<String> excludeAccounts;
-  final List<String> excludeCategories;
+  final List<String> excludeIncomeCategories;
+  final List<String> excludeExpenseCategories;
   final List<String> excludeBudgets;
   final List<String> includeTags;
   final List<String> excludeTags;
@@ -248,8 +250,15 @@ class SankeyProcessor {
         options.excludeAccounts.contains(destination)) {
       return true;
     }
-    if (category.isNotEmpty && options.excludeCategories.contains(category)) {
-      return true;
+    if (category.isNotEmpty) {
+      if (split.type == enums.TransactionTypeProperty.deposit &&
+          options.excludeIncomeCategories.contains(category)) {
+        return true;
+      }
+      if (split.type == enums.TransactionTypeProperty.withdrawal &&
+          options.excludeExpenseCategories.contains(category)) {
+        return true;
+      }
     }
     if (budget.isNotEmpty && options.excludeBudgets.contains(budget)) {
       return true;
