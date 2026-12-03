@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:waterflyiii/auth.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
+import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart' as enums;
 
 import 'processor.dart';
 
@@ -32,7 +33,8 @@ class _SankeyPageState extends State<SankeyPage> {
   String? _status;
 
   final TextEditingController _excludeAccounts = TextEditingController();
-  final TextEditingController _excludeCategories = TextEditingController();
+  final TextEditingController _excludeIncomeCategories = TextEditingController();
+  final TextEditingController _excludeExpenseCategories = TextEditingController();
   final TextEditingController _excludeBudgets = TextEditingController();
   final TextEditingController _includeTags = TextEditingController();
   final TextEditingController _excludeTags = TextEditingController();
@@ -55,7 +57,8 @@ class _SankeyPageState extends State<SankeyPage> {
   @override
   void dispose() {
     _excludeAccounts.dispose();
-    _excludeCategories.dispose();
+    _excludeIncomeCategories.dispose();
+    _excludeExpenseCategories.dispose();
     _excludeBudgets.dispose();
     _includeTags.dispose();
     _excludeTags.dispose();
@@ -247,7 +250,8 @@ class _SankeyPageState extends State<SankeyPage> {
         includeCategories: _includeCategories,
         includeBudgets: _includeBudgets,
         excludeAccounts: _list(_excludeAccounts),
-        excludeCategories: _list(_excludeCategories),
+        excludeIncomeCategories: _list(_excludeIncomeCategories),
+        excludeExpenseCategories: _list(_excludeExpenseCategories),
         excludeBudgets: _list(_excludeBudgets),
         includeTags: _list(_includeTags),
         excludeTags: _list(_excludeTags),
@@ -371,6 +375,24 @@ class _SankeyPageState extends State<SankeyPage> {
     FireflyService firefly,
     String kind,
   ) async {
+    if (kind == 'incomeCategories' || kind == 'expenseCategories') {
+      final List<TransactionRead> transactions =
+          await _loadTransactionsForGeneration(firefly);
+      final enums.TransactionTypeProperty wantedType =
+          kind == 'incomeCategories'
+              ? enums.TransactionTypeProperty.deposit
+              : enums.TransactionTypeProperty.withdrawal;
+      final Set<String> categories = <String>{};
+      for (final TransactionRead transaction in transactions) {
+        for (final TransactionSplit split
+            in transaction.attributes.transactions) {
+          if (split.type != wantedType) continue;
+          final String name = split.categoryName?.trim() ?? '';
+          if (name.isNotEmpty) categories.add(name);
+        }
+      }
+      return categories.toList()..sort();
+    }
     // In offline read-only mode the Firefly API is not reachable. Build the
     // available exclusion choices from the complete encrypted transaction
     // snapshot instead. This is the same source used by offline Sankey
@@ -869,9 +891,14 @@ class _SankeyPageState extends State<SankeyPage> {
                     children: <Widget>[
                       _exclusionField('accounts', 'accounts', _excludeAccounts),
                       _exclusionField(
-                        'categories',
-                        'categories',
-                        _excludeCategories,
+                        'income categories',
+                        'incomeCategories',
+                        _excludeIncomeCategories,
+                      ),
+                      _exclusionField(
+                        'expense categories',
+                        'expenseCategories',
+                        _excludeExpenseCategories,
                       ),
                       _exclusionField('budgets', 'budgets', _excludeBudgets),
                       _optionField('Include tags', _includeTags),
