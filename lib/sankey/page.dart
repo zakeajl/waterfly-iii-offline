@@ -285,7 +285,8 @@ class _SankeyPageState extends State<SankeyPage> {
         if (archived.isNotEmpty) {
           if (mounted) {
             setState(() {
-              _status = 'Firefly III is unavailable. Using the last encrypted offline snapshot.';
+              _status =
+                  'Firefly III is unavailable. Using the last encrypted offline snapshot.';
             });
           }
           return archived;
@@ -332,8 +333,9 @@ class _SankeyPageState extends State<SankeyPage> {
         minCategoryGroupingAmount: _number(_groupCategories),
       );
 
-      final SankeyDiagram diagram = SankeyProcessor(options)
-          .processTransactions(transactions);
+      final SankeyDiagram diagram = SankeyProcessor(
+        options,
+      ).processTransactions(transactions);
       if (diagram.links.isEmpty) {
         throw StateError(
           'No flows were found. Check the selected period and filters.',
