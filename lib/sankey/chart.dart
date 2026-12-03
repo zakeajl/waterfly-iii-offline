@@ -18,18 +18,50 @@ class SankeyChart extends StatelessWidget {
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SingleChildScrollView(
-        child: CustomPaint(
-          size: Size(layout.width, layout.height),
-          painter: _SankeyPainter(
-            diagram: diagram,
-            layout: layout,
-            theme: Theme.of(context),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : layout.width;
+        final double canvasWidth = math.max(
+          layout.width,
+          availableWidth,
+        ).toDouble();
+        final double viewportHeight = math.min(
+          560.0,
+          layout.height,
+        ).toDouble();
+
+        // Give both scroll views explicit dimensions. Without these, the
+        // nested horizontal/vertical scroll views can pass loose constraints
+        // to CustomPaint and leave only the Card's grey background visible.
+        return SizedBox(
+          height: viewportHeight,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: canvasWidth,
+              height: viewportHeight,
+              child: SingleChildScrollView(
+                child: SizedBox(
+                  width: canvasWidth,
+                  height: layout.height,
+                  child: CustomPaint(
+                    size: Size(canvasWidth, layout.height),
+                    isComplex: true,
+                    willChange: false,
+                    painter: _SankeyPainter(
+                      diagram: diagram,
+                      layout: layout,
+                      theme: Theme.of(context),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -196,6 +228,9 @@ class _SankeyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Paint an explicit canvas background so the Card surface is not
+    // mistaken for an empty, unrendered chart.
+    canvas.drawColor(theme.colorScheme.surface, BlendMode.src);
     final Map<int, SankeyNode> nodes = <int, SankeyNode>{
       for (final SankeyNode node in diagram.nodes) node.id: node,
     };
