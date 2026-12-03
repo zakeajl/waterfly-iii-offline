@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:lzstring/lzstring.dart';
 import 'package:provider/provider.dart';
@@ -24,6 +25,8 @@ class _SankeyPageState extends State<SankeyPage> {
   bool _includeCategories = true;
   bool _includeBudgets = true;
   bool _loading = false;
+  bool _loadingFilters = false;
+  String? _generatedFlowText;
 
   String? _error;
   String? _status;
@@ -86,80 +89,88 @@ class _SankeyPageState extends State<SankeyPage> {
   Future<void> _pickDateRange() async {
     DateTime draftStart = _startDate;
     DateTime draftEnd = _endDate;
-
+    bool choosingStart = true;
     final DateTimeRange? selected = await showDialog<DateTimeRange>(
       context: context,
       builder: (BuildContext dialogContext) => StatefulBuilder(
-        builder: (BuildContext dialogContext, StateSetter setDialogState) =>
-            AlertDialog(
-              title: const Text('Custom date range'),
-              content: Column(
+        builder: (BuildContext dialogContext, StateSetter setDialogState) {
+          final DateTime calendarDate = choosingStart ? draftStart : draftEnd;
+          return AlertDialog(
+            title: const Text('Choose date range'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Text('Choose any start and end date.'),
-                  const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.calendar_today),
-                    label: Text('From  ${_date(draftStart)}'),
-                    onPressed: () async {
-                      final DateTime? date = await showDatePicker(
-                        context: dialogContext,
-                        initialDate: draftStart,
-                        firstDate: DateTime(1970, 1, 1),
-                        lastDate: DateTime(2100, 12, 31),
-                        helpText: 'Select start date',
-                      );
-                      if (date == null) return;
-                      setDialogState(() {
-                        draftStart = date;
-                        if (draftEnd.isBefore(draftStart)) {
-                          draftEnd = draftStart;
-                        }
-                      });
-                    },
+                  ToggleButtons(
+                    isSelected: <bool>[choosingStart, !choosingStart],
+                    onPressed: (int index) =>
+                        setDialogState(() => choosingStart = index == 0),
+                    borderRadius: BorderRadius.circular(12),
+                    constraints: const BoxConstraints(minHeight: 44, minWidth: 145),
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('From\n${_date(draftStart)}', textAlign: TextAlign.center),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('To\n${_date(draftEnd)}', textAlign: TextAlign.center),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.event),
-                    label: Text('To  ${_date(draftEnd)}'),
-                    onPressed: () async {
-                      final DateTime? date = await showDatePicker(
-                        context: dialogContext,
-                        initialDate: draftEnd,
-                        firstDate: draftStart,
-                        lastDate: DateTime(2100, 12, 31),
-                        helpText: 'Select end date',
-                      );
-                      if (date == null) return;
-                      setDialogState(() => draftEnd = date);
-                    },
+                  SizedBox(
+                    height: 330,
+                    child: CalendarDatePicker(
+                      initialDate: calendarDate,
+                      firstDate: DateTime(1970, 1, 1),
+                      lastDate: DateTime(2100, 12, 31),
+                      currentDate: DateTime.now(),
+                      onDateChanged: (DateTime date) {
+                        setDialogState(() {
+                          if (choosingStart) {
+                            draftStart = date;
+                            if (draftEnd.isBefore(draftStart)) draftEnd = draftStart;
+                          } else {
+                            draftEnd = date;
+                            if (draftStart.isAfter(draftEnd)) draftStart = draftEnd;
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                  const Text(
+                    'Select “From” or “To”, then tap a date in the calendar.',
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(
-                    dialogContext,
-                    DateTimeRange(start: draftStart, end: draftEnd),
-                  ),
-                  child: const Text('Apply range'),
-                ),
-              ],
             ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(
+                  dialogContext,
+                  DateTimeRange(start: draftStart, end: draftEnd),
+                ),
+                child: const Text('Apply range'),
+              ),
+            ],
+          );
+        },
       ),
     );
-
     if (selected == null || !mounted) return;
     setState(() {
       _startDate = selected.start;
       _endDate = selected.end;
       _status = null;
       _error = null;
+      _generatedFlowText = null;
     });
   }
 
@@ -183,6 +194,7 @@ class _SankeyPageState extends State<SankeyPage> {
           break;
       }
       _status = null;
+      _generatedFlowText = null;
     });
   }
 
@@ -278,6 +290,7 @@ class _SankeyPageState extends State<SankeyPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _generatedFlowText = null;
       _status = 'Loading transactions for the selected period…';
     });
 
@@ -318,6 +331,7 @@ class _SankeyPageState extends State<SankeyPage> {
       }
       if (!mounted) return;
       setState(() {
+        _generatedFlowText = _formatFlowText(diagram);
         _status =
             'Prepared ${diagram.links.length} flows from ${transactions.length} transactions. Opening SankeyMATIC…';
       });
@@ -355,46 +369,33 @@ class _SankeyPageState extends State<SankeyPage> {
     }
   }
 
-  String _formatSankeyMatic(SankeyDiagram diagram) {
+  String _formatFlowText(SankeyDiagram diagram) {
     final Map<int, SankeyNode> nodes = <int, SankeyNode>{
       for (final SankeyNode node in diagram.nodes) node.id: node,
     };
-    final StringBuffer out = StringBuffer()
-      ..writeln('// Firefly III Sankey Diagram')
-      ..writeln('// Period: ${diagram.startDate} to ${diagram.endDate}')
-      ..writeln('// Currency: ${diagram.currency}')
-      ..writeln();
-
+    final StringBuffer out = StringBuffer();
     for (final SankeyLink link in diagram.links) {
       final SankeyNode? source = nodes[link.source];
       final SankeyNode? target = nodes[link.target];
       if (source == null || target == null) continue;
-      out.writeln(
-        '${source.name} [${link.value.toStringAsFixed(2)}] ${target.name}',
-      );
+      out.writeln('${source.name} [${link.value.toStringAsFixed(2)}] ${target.name}');
     }
-    return out.toString();
+    return out.toString().trim();
   }
 
   Future<bool> _openSankeyMatic(SankeyDiagram diagram) async {
-    final String diagramText = _formatSankeyMatic(diagram)
-        .split('\n')
-        .where(
-          (String line) =>
-              line.trim().isNotEmpty && !line.trim().startsWith('//'),
-        )
-        .join('\n');
-    if (diagramText.isEmpty) {
+    final String flowText = _formatFlowText(diagram);
+    if (flowText.isEmpty) {
       throw StateError('There are no flows to send to SankeyMATIC.');
     }
-
-    final String? compressed = LZString.compressToEncodedURIComponentSync(
-      diagramText,
-    );
+    // SankeyMATIC parses these settings from the compressed input.
+    final String diagramText =
+        '$flowText\n\n// === Settings ===\nsize w 1500\nsize h 1500';
+    final String? compressed =
+        LZString.compressToEncodedURIComponentSync(diagramText);
     if (compressed == null || compressed.isEmpty) {
       throw StateError('Could not compress the Sankey diagram.');
     }
-
     final String configuredBaseUrl = _sankeyMaticUrl.text.trim().isEmpty
         ? 'https://sankeymatic.com'
         : _sankeyMaticUrl.text.trim();
@@ -406,7 +407,6 @@ class _SankeyPageState extends State<SankeyPage> {
         'Enter a valid SankeyMATIC URL, such as https://sankeymatic.com.',
       );
     }
-
     String basePath = baseUri.path;
     while (basePath.endsWith('/')) {
       basePath = basePath.substring(0, basePath.length - 1);
@@ -416,7 +416,6 @@ class _SankeyPageState extends State<SankeyPage> {
       queryParameters: <String, String>{'i': compressed},
       fragment: '',
     );
-
     final bool opened = await launchUrl(
       sankeyMaticUri,
       mode: LaunchMode.externalApplication,
@@ -427,6 +426,182 @@ class _SankeyPageState extends State<SankeyPage> {
       );
     }
     return opened;
+  }
+
+  Future<void> _chooseExclusions({
+    required String label,
+    required String kind,
+    required TextEditingController controller,
+  }) async {
+    if (_loadingFilters || _loading) return;
+    setState(() {
+      _loadingFilters = true;
+      _status = 'Loading $label from the selected date range…';
+      _error = null;
+    });
+    try {
+      final List<TransactionRead> transactions =
+          await _loadTransactionsForGeneration(context.read<FireflyService>());
+      final Set<String> available = <String>{};
+      final DateTime start = DateTime(_startDate.year, _startDate.month, _startDate.day);
+      final DateTime end = DateTime(_endDate.year, _endDate.month, _endDate.day);
+      for (final TransactionRead transaction in transactions) {
+        for (final TransactionSplit split in transaction.attributes.transactions) {
+          final DateTime date = DateTime(split.date.year, split.date.month, split.date.day);
+          if (date.isBefore(start) || date.isAfter(end)) continue;
+          switch (kind) {
+            case 'accounts':
+              if (split.sourceName?.trim().isNotEmpty == true) available.add(split.sourceName!.trim());
+              if (split.destinationName?.trim().isNotEmpty == true) available.add(split.destinationName!.trim());
+              break;
+            case 'categories':
+              if (split.categoryName?.trim().isNotEmpty == true) available.add(split.categoryName!.trim());
+              break;
+            case 'budgets':
+              if (split.budgetName?.trim().isNotEmpty == true) available.add(split.budgetName!.trim());
+              break;
+          }
+        }
+      }
+      final List<String> sorted = available.toList()..sort();
+      if (sorted.isEmpty) {
+        throw StateError('No $label were found in the selected date range.');
+      }
+      if (!mounted) return;
+      String search = '';
+      final Set<String> selected = _list(controller).toSet();
+      final Set<String>? result = await showDialog<Set<String>>(
+        context: context,
+        builder: (BuildContext dialogContext) => StatefulBuilder(
+          builder: (BuildContext dialogContext, StateSetter setDialogState) {
+            final List<String> visible = sorted
+                .where((String value) => value.toLowerCase().contains(search.toLowerCase()))
+                .toList(growable: false);
+            return AlertDialog(
+              title: Text('Exclude $label'),
+              content: SizedBox(
+                width: 360,
+                height: 440,
+                child: Column(
+                  children: <Widget>[
+                    TextField(
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Search',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (String value) => setDialogState(() => search = value),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('${selected.length} selected',
+                          style: Theme.of(dialogContext).textTheme.bodySmall),
+                    ),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: visible.isEmpty
+                          ? const Center(child: Text('No matches'))
+                          : ListView.builder(
+                              itemCount: visible.length,
+                              itemBuilder: (BuildContext context, int index) {
+                                final String value = visible[index];
+                                return CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: selected.contains(value),
+                                  title: Text(value),
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                  onChanged: (bool? checked) {
+                                    setDialogState(() {
+                                      if (checked == true) {
+                                        selected.add(value);
+                                      } else {
+                                        selected.remove(value);
+                                      }
+                                    });
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                TextButton(
+                  onPressed: () => setDialogState(() => selected.clear()),
+                  child: const Text('Clear'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, selected),
+                  child: const Text('Apply'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (result != null && mounted) {
+        controller.text = result.toList()..sort();
+        setState(() {
+          _status = null;
+          _generatedFlowText = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _status = null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loadingFilters = false);
+    }
+  }
+
+  Widget _exclusionField(
+    String label,
+    String kind,
+    TextEditingController controller,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextField(
+            controller: controller,
+            decoration: InputDecoration(
+              labelText: 'Exclude $label',
+              hintText: 'Comma-separated names',
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _loadingFilters || _loading
+                  ? null
+                  : () => _chooseExclusions(
+                        label: label,
+                        kind: kind,
+                        controller: controller,
+                      ),
+              icon: const Icon(Icons.checklist),
+              label: const Text('Choose from transactions'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _optionField(
@@ -471,7 +646,7 @@ class _SankeyPageState extends State<SankeyPage> {
         padding: const EdgeInsets.all(16),
         children: <Widget>[
           // Keep the web-generation action at the top of the page.
-          Card(
+          Card(color: Colors.transparent, elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -494,7 +669,7 @@ class _SankeyPageState extends State<SankeyPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Applies all filters below. Only the resulting flow names and amounts go into the SankeyMATIC URL (compressed, not encrypted); the full archive and private notes stay in the app.',
+                    'Applies all filters below. Only generated flow names and amounts are included in the SankeyMATIC URL (compressed, not encrypted). The same flows appear below as selectable text for copying into an offline app.',
                     style: Theme.of(context).textTheme.bodySmall,
                     textAlign: TextAlign.center,
                   ),
@@ -502,8 +677,43 @@ class _SankeyPageState extends State<SankeyPage> {
               ),
             ),
           ),
+          if (_generatedFlowText != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Text('Generated flows',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: _generatedFlowText!),
+                          );
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Flows copied to clipboard.')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.copy),
+                        label: const Text('Copy'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    _generatedFlowText!,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
           if (_status != null || _error != null)
-            Card(
+            Card(color: Colors.transparent, elevation: 0,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(
@@ -530,7 +740,7 @@ class _SankeyPageState extends State<SankeyPage> {
                 ),
               ),
             ),
-          Card(
+          Card(color: Colors.transparent, elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -613,9 +823,9 @@ class _SankeyPageState extends State<SankeyPage> {
                     tilePadding: EdgeInsets.zero,
                     title: const Text('Filters and thresholds'),
                     children: <Widget>[
-                      _optionField('Exclude accounts', _excludeAccounts),
-                      _optionField('Exclude categories', _excludeCategories),
-                      _optionField('Exclude budgets', _excludeBudgets),
+                      _exclusionField('accounts', 'accounts', _excludeAccounts),
+                      _exclusionField('categories', 'categories', _excludeCategories),
+                      _exclusionField('budgets', 'budgets', _excludeBudgets),
                       _optionField('Include tags', _includeTags),
                       _optionField('Exclude tags', _excludeTags),
                       Padding(
