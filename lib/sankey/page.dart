@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:lzstring/lzstring.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:waterflyiii/auth.dart';
@@ -242,16 +243,41 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   Future<void> _openSankeyMatic(SankeyDiagram diagram) async {
-    final String content = _formatSankeyMatic(diagram);
+    final String diagramText = _formatSankeyMatic(diagram)
+        .split('\n')
+        .where(
+          (String line) =>
+              line.trim().isNotEmpty && !line.trim().startsWith('//'),
+        )
+        .join('\n');
+    if (diagramText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('There are no flows to send.')),
+      );
+      return;
+    }
+
+    final String? compressed =
+        LZString.compressToEncodedURIComponentSync(diagramText);
+    if (compressed == null || compressed.isEmpty) {
+      throw StateError('Could not compress the Sankey diagram.');
+    }
+    final Uri sankeyMaticUri = Uri.https(
+      'sankeymatic.com',
+      '/build/',
+      <String, String>{'i': compressed},
+    );
+
     final bool? proceed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Open SankeyMATIC'),
+        title: const Text('Send diagram to SankeyMATIC?'),
         content: const Text(
-          'The diagram data will be copied to your clipboard. '
-          'SankeyMATIC will open in your browser; paste the data there '
-          'to view and customize the diagram. No financial data is sent '
-          'automatically.',
+          'To open the editable diagram directly, its flows, names and amounts '
+          'for the selected period will be sent to SankeyMATIC in the link. '
+          'The data is compressed, not encrypted, and the URL may remain in '
+          'browser history or service logs. Only the generated diagram is '
+          'sent, not your full transaction archive or private notes.',
         ),
         actions: <Widget>[
           TextButton(
@@ -260,17 +286,22 @@ class _SankeyPageState extends State<SankeyPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Copy and open'),
+            child: const Text('Send and open'),
           ),
         ],
       ),
     );
     if (proceed != true || !mounted) return;
-    await Clipboard.setData(ClipboardData(text: content));
-    await launchUrl(
-      Uri.parse('https://sankeymatic.com/build/'),
+
+    final bool opened = await launchUrl(
+      sankeyMaticUri,
       mode: LaunchMode.externalApplication,
     );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open SankeyMATIC.')),
+      );
+    }
   }
 
   Future<void> _showExport(String format) async {
@@ -313,41 +344,6 @@ class _SankeyPageState extends State<SankeyPage> {
             icon: const Icon(Icons.copy),
             label: const Text('Copy'),
           ),
-          if (format == 'sankeymatic')
-            FilledButton.icon(
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                final bool? proceed = await showDialog<bool>(
-                  context: context,
-                  builder: (BuildContext confirmContext) => AlertDialog(
-                    title: const Text('Open SankeyMATIC?'),
-                    content: const Text(
-                      'The diagram is copied to your clipboard and the external '
-                      'SankeyMATIC website will open. Nothing is sent until you '
-                      'paste the diagram there.',
-                    ),
-                    actions: <Widget>[
-                      TextButton(
-                        onPressed: () => Navigator.pop(confirmContext, false),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(confirmContext, true),
-                        child: const Text('Open website'),
-                      ),
-                    ],
-                  ),
-                );
-                if (proceed != true) return;
-                await Clipboard.setData(ClipboardData(text: content));
-                await launchUrl(
-                  Uri.parse('https://sankeymatic.com/build/'),
-                  mode: LaunchMode.externalApplication,
-                );
-              },
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('Open SankeyMATIC'),
-            ),
         ],
       ),
     );
@@ -554,7 +550,9 @@ class _SankeyPageState extends State<SankeyPage> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.auto_graph),
-                      label: Text(_loading ? 'Generating locally…' : 'Generate locally'),
+                      label: Text(
+                        _loading ? 'Generating locally…' : 'Generate locally',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -565,7 +563,9 @@ class _SankeyPageState extends State<SankeyPage> {
                           ? null
                           : () => _generate(openWeb: true),
                       icon: const Icon(Icons.open_in_browser),
-                      label: const Text('Generate and customize on SankeyMATIC'),
+                      label: const Text(
+                        'Generate and customize on SankeyMATIC',
+                      ),
                     ),
                   ),
                 ],
@@ -619,14 +619,17 @@ class _SankeyPageState extends State<SankeyPage> {
               child: Column(
                 children: <Widget>[
                   ListTile(
-                    title: const Text('SankeyMATIC text'),
+                    title: const Text('Open in SankeyMATIC'),
                     subtitle: const Text(
-                      'Copy the diagram and paste it in SankeyMATIC.',
+                      'Send the generated flows and open the editable diagram.',
                     ),
                     trailing: IconButton(
-                      tooltip: 'Copy and open SankeyMATIC',
+                      tooltip: 'Send and open SankeyMATIC',
                       icon: const Icon(Icons.open_in_new),
-                      onPressed: () => _showExport('sankeymatic'),
+                      onPressed: () {
+                        final SankeyDiagram? current = _diagram;
+                        if (current != null) _openSankeyMatic(current);
+                      },
                     ),
                   ),
                   const Divider(height: 1),
