@@ -135,22 +135,108 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   Widget _dateInput(String label, TextEditingController controller) {
-    return TextField(
-      controller: controller,
-      keyboardType: TextInputType.datetime,
-      textInputAction: TextInputAction.next,
-      inputFormatters: <TextInputFormatter>[
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9/]')),
-        LengthLimitingTextInputFormatter(10),
-      ],
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: 'DD/MM/YYYY',
-        helperText: 'Day / month / year',
-        prefixIcon: const Icon(Icons.edit_calendar_outlined),
-        border: const OutlineInputBorder(),
+    return OutlinedButton(
+      onPressed: () => _editDate(label, controller),
+      style: OutlinedButton.styleFrom(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        minimumSize: const Size(0, 68),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 5),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    controller.text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(Icons.edit_outlined, size: 18),
+              ],
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _editDate(
+    String label,
+    TextEditingController controller,
+  ) async {
+    final TextEditingController editController = TextEditingController(
+      text: controller.text,
+    );
+    final bool? save = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(label),
+        content: SizedBox(
+          width: 320,
+          height: 76,
+          child: TextField(
+            controller: editController,
+            autofocus: true,
+            maxLines: 1,
+            minLines: 1,
+            keyboardType: TextInputType.datetime,
+            textInputAction: TextInputAction.done,
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9/]')),
+              LengthLimitingTextInputFormatter(10),
+            ],
+            decoration: const InputDecoration(
+              labelText: 'Date',
+              hintText: 'DD/MM/YYYY',
+              helperText: 'Day / month / year',
+              border: OutlineInputBorder(),
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (save == true && mounted) {
+      controller.text = editController.text;
+      setState(() {
+        _generatedFlowText = null;
+        _status = null;
+        _error = null;
+      });
+    }
+    editController.dispose();
   }
 
   void _setPeriod(String period) {
@@ -951,7 +1037,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'REDESIGN 1.3.4',
+                      'REDESIGN 1.3.5',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: colors.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
@@ -1000,7 +1086,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Type dates as DD/MM/YYYY',
+                        'Tap either date to edit it (DD/MM/YYYY)',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
