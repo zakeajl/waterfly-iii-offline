@@ -135,6 +135,7 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   // Date editing is deliberately launched in a bounded dialog, not inline.
+  // Keep the main Sankey layout free of inline editable form fields.
   Widget _dateInput(String label, TextEditingController controller) {
     return OutlinedButton(
       onPressed: () => _editDate(label, controller),
