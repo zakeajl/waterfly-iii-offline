@@ -864,183 +864,202 @@ class _SankeyPageState extends State<SankeyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final Color pageColor = Theme.of(context).scaffoldBackgroundColor;
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final Brightness iconBrightness =
         Theme.of(context).brightness == Brightness.dark
         ? Brightness.light
         : Brightness.dark;
+
+    Widget filterTile({
+      required String label,
+      required String kind,
+      required bool includeMode,
+      required ValueChanged<bool> onModeChanged,
+      required TextEditingController includeController,
+      required TextEditingController excludeController,
+    }) {
+      final TextEditingController activeController = includeMode
+          ? includeController
+          : excludeController;
+      final int selectedCount = _list(activeController).length;
+      return ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 12),
+        title: Text(label),
+        subtitle: Text(
+          selectedCount == 0
+              ? 'No selection · all values'
+              : '$selectedCount selected',
+        ),
+        trailing: const Icon(Icons.tune),
+        children: <Widget>[
+          _filterSelector(
+            label: label,
+            kind: kind,
+            includeMode: includeMode,
+            onModeChanged: onModeChanged,
+            includeController: includeController,
+            excludeController: excludeController,
+          ),
+        ],
+      );
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-        systemNavigationBarColor: pageColor,
+        systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
         systemNavigationBarDividerColor: Colors.transparent,
         systemNavigationBarIconBrightness: iconBrightness,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
-        backgroundColor: pageColor,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
+          bottom: false,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             children: <Widget>[
-              // Keep the web-generation action at the top of the page.
-              Card(
-                color: Colors.transparent,
-                elevation: 0,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      FilledButton.icon(
-                        onPressed: _loading || _loadingFilters
-                            ? null
-                            : _generateAndOpenSankeyMatic,
-                        icon: _loading || _loadingFilters
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.open_in_browser),
-                        label: Text(
-                          _loadingFilters
-                              ? 'Loading filters…'
-                              : _loading
-                              ? 'Preparing diagram…'
-                              : 'Generate in SankeyMATIC',
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Applies all filters below. Only generated flow names and amounts are included in the SankeyMATIC URL (compressed, not encrypted). The same flows appear below as selectable text for copying into an offline app.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_generatedFlowText != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Text(
-                            'Generated flows',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const Spacer(),
-                          TextButton.icon(
-                            onPressed: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: _generatedFlowText!),
-                              );
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Flows copied to clipboard.'),
-                                  ),
-                                );
-                              }
-                            },
-                            icon: const Icon(Icons.copy),
-                            label: const Text('Copy'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      SelectableText(
-                        _generatedFlowText!,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_status != null || _error != null)
-                Card(
-                  color: Colors.transparent,
-                  elevation: 0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Icon(
-                          _error == null
-                              ? Icons.info_outline
-                              : Icons.error_outline,
-                          color: _error == null
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.error,
+                        Text(
+                          'Build your money flow',
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _error ?? _status ?? '',
-                            style: TextStyle(
-                              color: _error == null
-                                  ? Theme.of(context).colorScheme.onSurface
-                                  : Theme.of(context).colorScheme.error,
-                            ),
-                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Choose a period, adjust filters and create your Sankey diagram.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      'REDESIGN 1.3.4',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.onPrimaryContainer,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
               Card(
-                color: Theme.of(context).scaffoldBackgroundColor,
+                margin: EdgeInsets.zero,
                 elevation: 0,
+                color: colors.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(
-                        'Period',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
+                      Row(
                         children: <Widget>[
-                          ActionChip(
-                            label: const Text('This month'),
-                            onPressed: () => _setPeriod('month'),
-                          ),
-                          ActionChip(
-                            label: const Text('This quarter'),
-                            onPressed: () => _setPeriod('quarter'),
-                          ),
-                          ActionChip(
-                            label: const Text('This year'),
-                            onPressed: () => _setPeriod('year'),
+                          Icon(Icons.date_range, color: colors.primary),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Date range',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      _dateInput('Start date', _startDateInput),
-                      const SizedBox(height: 12),
-                      _dateInput('End date', _endDateInput),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Enter both dates manually. Format: DD/MM/YYYY.',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: _dateInput('Start date', _startDateInput),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _dateInput('End date', _endDateInput),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
+                      Text(
+                        'Type dates as DD/MM/YYYY',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Quick ranges',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          OutlinedButton(
+                            onPressed: () => _setPeriod('month'),
+                            child: const Text('This month'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => _setPeriod('quarter'),
+                            child: const Text('This quarter'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => _setPeriod('year'),
+                            child: const Text('This year'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                color: colors.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    dividerColor: Colors.transparent,
+                  ),
+                  child: ExpansionTile(
+                    initiallyExpanded: false,
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    leading: Icon(Icons.account_tree_outlined, color: colors.primary),
+                    title: const Text(
+                      'Diagram options',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text('Accounts, transfers, categories and budgets'),
+                    children: <Widget>[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Show individual income/expense accounts',
-                        ),
+                        title: const Text('Show individual income and expense accounts'),
                         value: _withAccounts,
                         onChanged: (bool value) => setState(() {
                           _withAccounts = value;
@@ -1073,13 +1092,35 @@ class _SankeyPageState extends State<SankeyPage> {
                           _includeBudgets = value;
                         }),
                       ),
-                      const Divider(height: 28),
-                      Text(
-                        'Filters and thresholds',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 12),
-                      _filterSelector(
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                color: colors.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    dividerColor: Colors.transparent,
+                  ),
+                  child: ExpansionTile(
+                    initiallyExpanded: false,
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    leading: Icon(Icons.filter_alt_outlined, color: colors.primary),
+                    title: const Text(
+                      'Filters',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text('Choose what to include or exclude'),
+                    children: <Widget>[
+                      filterTile(
                         label: 'Accounts',
                         kind: 'accounts',
                         includeMode: _accountsIncludeMode,
@@ -1090,7 +1131,7 @@ class _SankeyPageState extends State<SankeyPage> {
                         includeController: _includeAccounts,
                         excludeController: _excludeAccounts,
                       ),
-                      _filterSelector(
+                      filterTile(
                         label: 'Income categories',
                         kind: 'incomeCategories',
                         includeMode: _incomeCategoriesIncludeMode,
@@ -1101,7 +1142,7 @@ class _SankeyPageState extends State<SankeyPage> {
                         includeController: _includeIncomeCategories,
                         excludeController: _excludeIncomeCategories,
                       ),
-                      _filterSelector(
+                      filterTile(
                         label: 'Expense categories',
                         kind: 'expenseCategories',
                         includeMode: _expenseCategoriesIncludeMode,
@@ -1112,7 +1153,7 @@ class _SankeyPageState extends State<SankeyPage> {
                         includeController: _includeExpenseCategories,
                         excludeController: _excludeExpenseCategories,
                       ),
-                      _filterSelector(
+                      filterTile(
                         label: 'Budgets',
                         kind: 'budgets',
                         includeMode: _budgetsIncludeMode,
@@ -1123,7 +1164,7 @@ class _SankeyPageState extends State<SankeyPage> {
                         includeController: _includeBudgetNames,
                         excludeController: _excludeBudgets,
                       ),
-                      _filterSelector(
+                      filterTile(
                         label: 'Tags',
                         kind: 'tags',
                         includeMode: _tagsIncludeMode,
@@ -1134,10 +1175,35 @@ class _SankeyPageState extends State<SankeyPage> {
                         includeController: _includeTags,
                         excludeController: _excludeTags,
                       ),
-                      _amountField(
-                        'Minimum transaction amount',
-                        _minTransaction,
-                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                color: colors.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    dividerColor: Colors.transparent,
+                  ),
+                  child: ExpansionTile(
+                    initiallyExpanded: false,
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    leading: Icon(Icons.tune, color: colors.primary),
+                    title: const Text(
+                      'Advanced settings',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text('Thresholds and SankeyMATIC address'),
+                    children: <Widget>[
+                      _amountField('Minimum transaction amount', _minTransaction),
                       _amountField(
                         'Minimum account total (needs accounts)',
                         _minAccount,
@@ -1150,14 +1216,7 @@ class _SankeyPageState extends State<SankeyPage> {
                         'Group categories below amount',
                         _groupCategories,
                       ),
-
                       const SizedBox(height: 8),
-                      const Divider(height: 28),
-                      Text(
-                        'SankeyMATIC destination',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 12),
                       _optionField(
                         'SankeyMATIC base URL',
                         _sankeyMaticUrl,
@@ -1167,7 +1226,107 @@ class _SankeyPageState extends State<SankeyPage> {
                   ),
                 ),
               ),
+              if (_status != null || _error != null) ...<Widget>[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _error == null
+                        ? colors.secondaryContainer
+                        : colors.errorContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Icon(
+                        _error == null ? Icons.info_outline : Icons.error_outline,
+                        color: _error == null
+                            ? colors.onSecondaryContainer
+                            : colors.onErrorContainer,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _error ?? _status ?? '',
+                          style: TextStyle(
+                            color: _error == null
+                                ? colors.onSecondaryContainer
+                                : colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_generatedFlowText != null) ...<Widget>[
+                const SizedBox(height: 16),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Generated flows',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: _generatedFlowText!),
+                        );
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Flows copied to clipboard.'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy),
+                      label: const Text('Copy'),
+                    ),
+                  ],
+                ),
+                SelectableText(
+                  _generatedFlowText!,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 16),
             ],
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              onPressed: _loading || _loadingFilters
+                  ? null
+                  : _generateAndOpenSankeyMatic,
+              icon: _loading || _loadingFilters
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.open_in_new),
+              label: Text(
+                _loadingFilters
+                    ? 'Loading filters…'
+                    : _loading
+                    ? 'Preparing diagram…'
+                    : 'Generate diagram in SankeyMATIC',
+              ),
+            ),
           ),
         ),
       ),
