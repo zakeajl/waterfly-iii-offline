@@ -38,6 +38,10 @@ class _SankeyPageState extends State<SankeyPage> {
   bool _loadingFilters = false;
   bool _showOptionsInline = false;
   String? _editingDateField;
+  late DateTime _calendarMonth;
+  String? _expandedFilterKind;
+  List<String> _availableFilterNames = <String>[];
+  Set<String> _selectedFilterNames = <String>{};
   String? _generatedFlowText;
 
   String? _error;
@@ -71,6 +75,7 @@ class _SankeyPageState extends State<SankeyPage> {
     final DateTime now = DateTime.now();
     _startDate = DateTime(now.year, now.month);
     _endDate = DateTime(now.year, now.month + 1, 0);
+    _calendarMonth = DateTime(now.year, now.month);
     _startDateInput = TextEditingController(text: _date(_startDate));
     _endDateInput = TextEditingController(text: _date(_endDate));
   }
@@ -141,10 +146,20 @@ class _SankeyPageState extends State<SankeyPage> {
   // Version 1.3.7: keep date controls as explicit tappable buttons.
   Widget _dateInput(String label, TextEditingController controller) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final DateTime current = identical(controller, _startDateInput)
+        ? _startDate
+        : _endDate;
     return OutlinedButton(
-      onPressed: () => setState(() {
-        _editingDateField = _editingDateField == label ? null : label;
-      }),
+      onPressed: () {
+        setState(() {
+          if (_editingDateField == label) {
+            _editingDateField = null;
+          } else {
+            _editingDateField = label;
+            _calendarMonth = DateTime(current.year, current.month);
+          }
+        });
+      },
       style: OutlinedButton.styleFrom(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -161,10 +176,7 @@ class _SankeyPageState extends State<SankeyPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
+                Text(label, style: Theme.of(context).textTheme.labelMedium),
                 const SizedBox(height: 5),
                 Text(
                   controller.text,
@@ -184,37 +196,142 @@ class _SankeyPageState extends State<SankeyPage> {
     );
   }
 
-  Future<void> _editDate(
-    String label,
-    TextEditingController controller,
-  ) async {
-    final DateTime current = identical(controller, _startDateInput)
-        ? _startDate
-        : _endDate;
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: current,
-      firstDate: DateTime(2000, 1, 1),
-      lastDate: DateTime(2100, 12, 31),
-      initialEntryMode: DatePickerEntryMode.calendar,
-      useRootNavigator: false,
-      helpText: label,
-      fieldLabelText: label,
-      cancelText: 'Cancel',
-      confirmText: 'Select',
+  // Compact calendar made from ordinary Flutter buttons. It avoids the
+  // stock CalendarDatePicker surface that appeared as a blank block on device.
+  Widget _inlineDatePicker() {
+    final String? field = _editingDateField;
+    if (field == null) return const SizedBox.shrink();
+
+    final bool isStart = field == 'Start date';
+    final DateTime selectedDate = isStart ? _startDate : _endDate;
+    final DateTime month = _calendarMonth;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final int firstWeekday = DateTime(month.year, month.month, 1).weekday - 1;
+    final int daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final int cellCount = ((firstWeekday + daysInMonth + 6) ~/ 7) * 7;
+    final bool canGoPrevious = month.year > 2000 || month.month > 1;
+    final bool canGoNext = month.year < 2100 || month.month < 12;
+    const List<String> weekdays = <String>[
+      'M', 'T', 'W', 'T', 'F', 'S', 'S',
+    ];
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                IconButton(
+                  tooltip: 'Previous month',
+                  onPressed: canGoPrevious
+                      ? () => setState(() {
+                          _calendarMonth = DateTime(month.year, month.month - 1);
+                        })
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      DateFormat('MMMM yyyy', 'en_US').format(month),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  onPressed: canGoNext
+                      ? () => setState(() {
+                          _calendarMonth = DateTime(month.year, month.month + 1);
+                        })
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            Row(
+              children: weekdays
+                  .map((String day) => Expanded(
+                    child: Center(
+                      child: Text(
+                        day,
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ),
+                  ))
+                  .toList(),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: (cellCount ~/ 7) * 40.0,
+              child: GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisExtent: 40,
+                ),
+                itemCount: cellCount,
+                itemBuilder: (BuildContext context, int index) {
+                  final int day = index - firstWeekday + 1;
+                  if (day < 1 || day > daysInMonth) {
+                    return const SizedBox.shrink();
+                  }
+                  final DateTime date = DateTime(month.year, month.month, day);
+                  final bool isSelected =
+                      date.year == selectedDate.year &&
+                      date.month == selectedDate.month &&
+                      date.day == selectedDate.day;
+                  return Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 0),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const CircleBorder(),
+                        backgroundColor:
+                            isSelected ? colors.primaryContainer : null,
+                        foregroundColor:
+                            isSelected ? colors.onPrimaryContainer : null,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          if (isStart) {
+                            _startDate = date;
+                            _startDateInput.text = _date(date);
+                          } else {
+                            _endDate = date;
+                            _endDateInput.text = _date(date);
+                          }
+                          _editingDateField = null;
+                          _generatedFlowText = null;
+                          _status = null;
+                          _error = null;
+                        });
+                      },
+                      child: Text('$day'),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => setState(() => _editingDateField = null),
+                child: const Text('Close calendar'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
-    if (picked == null || !mounted) return;
-    setState(() {
-      controller.text = _date(picked);
-      if (identical(controller, _startDateInput)) {
-        _startDate = picked;
-      } else {
-        _endDate = picked;
-      }
-      _generatedFlowText = null;
-      _status = null;
-      _error = null;
-    });
   }
 
   void _setPeriod(String period) {
@@ -648,12 +765,13 @@ class _SankeyPageState extends State<SankeyPage> {
     return names.toList()..sort();
   }
 
-  Future<void> _chooseExclusions({
+  Future<void> _loadFilterOptions({
     required String label,
     required String kind,
     required TextEditingController controller,
   }) async {
     if (_loadingFilters || _loading) return;
+
     if (kind == 'incomeCategories' ||
         kind == 'expenseCategories' ||
         kind == 'tags') {
@@ -667,107 +785,28 @@ class _SankeyPageState extends State<SankeyPage> {
         return;
       }
     }
+
     final FireflyService firefly = context.read<FireflyService>();
     setState(() {
       _loadingFilters = true;
       _status =
-          'Loading $label from ${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
+          'Loading $label from \${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
       _error = null;
+      _expandedFilterKind = null;
     });
+
     try {
       final List<String> sorted = await _loadExclusionNames(firefly, kind);
       if (sorted.isEmpty) {
         throw StateError('No $label are available for the selected data.');
       }
       if (!mounted) return;
-      String search = '';
-      final Set<String> selected = _list(controller).toSet();
-      final Set<String>? result = await showDialog<Set<String>>(
-        context: context,
-        useRootNavigator: false,
-        builder: (BuildContext dialogContext) => StatefulBuilder(
-          builder: (BuildContext dialogContext, StateSetter setDialogState) {
-            final List<String> visible = sorted
-                .where(
-                  (String value) =>
-                      value.toLowerCase().contains(search.toLowerCase()),
-                )
-                .toList(growable: false);
-            return AlertDialog(
-              title: Text('Select $label'),
-              content: SizedBox(
-                width: 360,
-                height: 440,
-                child: Column(
-                  children: <Widget>[
-                    TextField(
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search),
-                        hintText: 'Search',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onChanged: (String value) =>
-                          setDialogState(() => search = value),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('${selected.length} selected'),
-                    ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (BuildContext context, int index) {
-                          final String value = visible[index];
-                          return CheckboxListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            value: selected.contains(value),
-                            title: Text(value),
-                            controlAffinity: ListTileControlAffinity.leading,
-                            onChanged: (bool? checked) {
-                              setDialogState(() {
-                                if (checked == true) {
-                                  selected.add(value);
-                                } else {
-                                  selected.remove(value);
-                                }
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => setDialogState(() => selected.clear()),
-                  child: const Text('Clear'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext, selected),
-                  child: const Text('Apply'),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-      if (result != null && mounted) {
-        final List<String> values = result.toList()..sort();
-        controller.text = values.join(', ');
-        setState(() {
-          _status = null;
-          _generatedFlowText = null;
-        });
-      }
+      setState(() {
+        _expandedFilterKind = kind;
+        _availableFilterNames = sorted;
+        _selectedFilterNames = _list(controller).toSet();
+        _status = null;
+      });
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -785,6 +824,130 @@ class _SankeyPageState extends State<SankeyPage> {
     }
   }
 
+  Widget _filterChoiceButton(
+    String label,
+    String kind,
+    TextEditingController controller,
+  ) {
+    final bool expanded = _expandedFilterKind == kind;
+    final int selectedCount = _list(controller).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          OutlinedButton.icon(
+            onPressed: _loadingFilters
+                ? null
+                : () {
+                    if (expanded) {
+                      setState(() => _expandedFilterKind = null);
+                    } else {
+                      _loadFilterOptions(
+                        label: label,
+                        kind: kind,
+                        controller: controller,
+                      );
+                    }
+                  },
+            icon: _loadingFilters && !expanded
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(expanded ? Icons.expand_less : Icons.list_alt),
+            label: Text('$label ($selectedCount selected)'),
+            style: OutlinedButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            ),
+          ),
+          if (expanded) _filterChoicesPanel(label, controller),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChoicesPanel(
+    String label,
+    TextEditingController controller,
+  ) {
+    return Card(
+      margin: const EdgeInsets.only(top: 4),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '\${_selectedFilterNames.length} selected',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _selectedFilterNames.clear()),
+                  child: const Text('Clear'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _selectedFilterNames
+                      ..clear()
+                      ..addAll(_availableFilterNames);
+                  }),
+                  child: const Text('All'),
+                ),
+              ],
+            ),
+            SizedBox(
+              height: 220,
+              child: ListView.builder(
+                itemCount: _availableFilterNames.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final String value = _availableFilterNames[index];
+                  return CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: _selectedFilterNames.contains(value),
+                    title: Text(value),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: (bool? checked) {
+                      setState(() {
+                        if (checked == true) {
+                          _selectedFilterNames.add(value);
+                        } else {
+                          _selectedFilterNames.remove(value);
+                        }
+                      });
+                    },
+                  );
+                },
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: () {
+                  final List<String> values = _selectedFilterNames.toList()
+                    ..sort();
+                  controller.text = values.join(', ');
+                  setState(() {
+                    _expandedFilterKind = null;
+                    _generatedFlowText = null;
+                    _status = null;
+                    _error = null;
+                  });
+                },
+                child: const Text('Apply selection'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _optionField(
     String label,
@@ -793,13 +956,24 @@ class _SankeyPageState extends State<SankeyPage> {
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: controller,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          border: const OutlineInputBorder(),
-          isDense: true,
+      child: SizedBox(
+        height: 58,
+        child: TextField(
+          controller: controller,
+          minLines: 1,
+          maxLines: 1,
+          expands: false,
+          scrollPadding: const EdgeInsets.only(bottom: 140),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            border: const OutlineInputBorder(),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
+          ),
         ),
       ),
     );
@@ -808,14 +982,25 @@ class _SankeyPageState extends State<SankeyPage> {
   Widget _amountField(String label, TextEditingController controller) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: '0',
-          border: const OutlineInputBorder(),
-          isDense: true,
+      child: SizedBox(
+        height: 58,
+        child: TextField(
+          controller: controller,
+          minLines: 1,
+          maxLines: 1,
+          expands: false,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          scrollPadding: const EdgeInsets.only(bottom: 140),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: '0',
+            border: const OutlineInputBorder(),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
+          ),
         ),
       ),
     );
@@ -856,6 +1041,7 @@ class _SankeyPageState extends State<SankeyPage> {
             onSelectionChanged: (Set<bool> selection) {
               setState(() {
                 changed(selection.first);
+                _expandedFilterKind = null;
                 _generatedFlowText = null;
               });
             },
@@ -921,19 +1107,19 @@ class _SankeyPageState extends State<SankeyPage> {
             const Divider(height: 24),
             modeSelector('Accounts', _accountsIncludeMode,
                 (bool value) => _accountsIncludeMode = value),
-            _optionField('Account names (comma-separated)', accounts),
+            _filterChoiceButton('Choose accounts', 'accounts', accounts),
             modeSelector('Income categories', _incomeCategoriesIncludeMode,
                 (bool value) => _incomeCategoriesIncludeMode = value),
-            _optionField('Income category names (comma-separated)', income),
+            _filterChoiceButton('Choose income categories', 'incomeCategories', income),
             modeSelector('Expense categories', _expenseCategoriesIncludeMode,
                 (bool value) => _expenseCategoriesIncludeMode = value),
-            _optionField('Expense category names (comma-separated)', expenses),
+            _filterChoiceButton('Choose expense categories', 'expenseCategories', expenses),
             modeSelector('Budgets', _budgetsIncludeMode,
                 (bool value) => _budgetsIncludeMode = value),
-            _optionField('Budget names (comma-separated)', budgets),
+            _filterChoiceButton('Choose budgets', 'budgets', budgets),
             modeSelector('Tags', _tagsIncludeMode,
                 (bool value) => _tagsIncludeMode = value),
-            _optionField('Tags (comma-separated)', tags),
+            _filterChoiceButton('Choose tags', 'tags', tags),
             const Divider(height: 24),
             Text('Advanced settings',
                 style: Theme.of(context).textTheme.titleMedium),
@@ -1053,36 +1239,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       ),
                       if (_editingDateField != null) ...<Widget>[
                         const SizedBox(height: 12),
-                        Card(
-                          margin: EdgeInsets.zero,
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: CalendarDatePicker(
-                              initialDate: _editingDateField == 'Start date'
-                                  ? _startDate
-                                  : _endDate,
-                              firstDate: DateTime(2000, 1, 1),
-                              lastDate: DateTime(2100, 12, 31),
-                              onDateChanged: (DateTime picked) {
-                                setState(() {
-                                  final bool isStart =
-                                      _editingDateField == 'Start date';
-                                  if (isStart) {
-                                    _startDate = picked;
-                                    _startDateInput.text = _date(picked);
-                                  } else {
-                                    _endDate = picked;
-                                    _endDateInput.text = _date(picked);
-                                  }
-                                  _editingDateField = null;
-                                  _generatedFlowText = null;
-                                  _status = null;
-                                  _error = null;
-                                });
-                              },
-                            ),
-                          ),
-                        ),
+                        _inlineDatePicker(),
                       ],
                       const SizedBox(height: 14),
                       Text(
