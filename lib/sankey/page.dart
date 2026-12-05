@@ -46,6 +46,8 @@ class _SankeyPageState extends State<SankeyPage> {
 
   String? _error;
   String? _status;
+  int _sessionGeneration = -1;
+  String? _accountId;
 
   final TextEditingController _includeAccounts = TextEditingController();
   final TextEditingController _includeIncomeCategories =
@@ -78,6 +80,66 @@ class _SankeyPageState extends State<SankeyPage> {
     _calendarMonth = DateTime(now.year, now.month);
     _startDateInput = TextEditingController(text: _date(_startDate));
     _endDateInput = TextEditingController(text: _date(_endDate));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final FireflyService firefly = context.watch<FireflyService>();
+    final int generation = firefly.sessionGeneration;
+    final String accountId = firefly.currentAccountId;
+
+    if (_sessionGeneration == -1) {
+      _sessionGeneration = generation;
+      _accountId = accountId;
+      return;
+    }
+
+    if (_sessionGeneration != generation || _accountId != accountId) {
+      _sessionGeneration = generation;
+      _accountId = accountId;
+      _resetForAccountChange();
+    }
+  }
+
+  void _resetForAccountChange() {
+    _accountsIncludeMode = false;
+    _incomeCategoriesIncludeMode = false;
+    _expenseCategoriesIncludeMode = false;
+    _budgetsIncludeMode = false;
+    _tagsIncludeMode = true;
+    _withAccounts = false;
+    _withAssets = false;
+    _includeCategories = true;
+    _includeBudgets = true;
+    _loading = false;
+    _loadingFilters = false;
+    _showOptionsInline = false;
+    _editingDateField = null;
+    _expandedFilterKind = null;
+    _availableFilterNames = <String>[];
+    _selectedFilterNames = <String>{};
+    _generatedFlowText = null;
+    _error = null;
+    _status = null;
+    for (final TextEditingController controller in <TextEditingController>[
+      _includeAccounts,
+      _includeIncomeCategories,
+      _includeExpenseCategories,
+      _includeBudgetNames,
+      _excludeAccounts,
+      _excludeIncomeCategories,
+      _excludeExpenseCategories,
+      _excludeBudgets,
+      _includeTags,
+      _excludeTags,
+      _minTransaction,
+      _minAccount,
+      _groupAccounts,
+      _groupCategories,
+    ]) {
+      controller.clear();
+    }
   }
 
   @override
@@ -376,14 +438,30 @@ class _SankeyPageState extends State<SankeyPage> {
   Future<List<TransactionRead>> _loadTransactionsForGeneration(
     FireflyService firefly,
   ) async {
+    final String accountId = firefly.currentAccountId;
+    final int sessionGeneration = firefly.sessionGeneration;
     final String? scope = firefly.offlineScope;
+    final bool offlineOnly = firefly.isOfflineSession || !firefly.hasApi;
+    final FireflyIii? api = firefly.hasApi ? firefly.api : null;
 
-    Future<List<TransactionRead>> loadOfflineArchive() async {
-      if (scope == null) return <TransactionRead>[];
-      return firefly.offlineTransactionStore.loadAllTransactions(scope: scope);
+    void ensureSameAccount() {
+      if (firefly.currentAccountId != accountId ||
+          firefly.sessionGeneration != sessionGeneration) {
+        throw StateError('The active Firefly III account changed.');
+      }
     }
 
-    if (firefly.isOfflineSession || !firefly.hasApi) {
+    Future<List<TransactionRead>> loadOfflineArchive() async {
+      ensureSameAccount();
+      if (scope == null) return <TransactionRead>[];
+      final List<TransactionRead> archived = await firefly
+          .offlineTransactionStore
+          .loadAllTransactions(scope: scope);
+      ensureSameAccount();
+      return archived;
+    }
+
+    if (offlineOnly) {
       final List<TransactionRead> archived = await loadOfflineArchive();
       if (archived.isNotEmpty) return archived;
       throw StateError(
@@ -392,21 +470,22 @@ class _SankeyPageState extends State<SankeyPage> {
       );
     }
 
-    // Match the upstream generator: fetch only transactions for the selected
-    // date range when online. The encrypted full-history snapshot is fallback
-    // storage for network outages, not the primary online source.
+    // Keep using the API handle and archive scope captured for this profile.
+    // Never ask FireflyService for its current API again inside this operation.
     try {
       const int pageSize = 100;
       final List<TransactionRead> downloaded = <TransactionRead>[];
       int page = 1;
       while (true) {
-        final response = await firefly.api.v1TransactionsGet(
+        ensureSameAccount();
+        final response = await api!.v1TransactionsGet(
           page: page,
           limit: pageSize,
           start: DateFormat('yyyy-MM-dd').format(_startDate),
           end: DateFormat('yyyy-MM-dd').format(_endDate),
           type: .all,
         );
+        ensureSameAccount();
         if (!response.isSuccessful || response.body == null) {
           throw StateError(
             'Firefly III could not load transactions (HTTP ${response.statusCode}).',
@@ -414,7 +493,9 @@ class _SankeyPageState extends State<SankeyPage> {
         }
         final List<TransactionRead> batch = response.body!.data;
         downloaded.addAll(batch);
-        if (mounted) {
+        if (mounted &&
+            firefly.currentAccountId == accountId &&
+            firefly.sessionGeneration == sessionGeneration) {
           setState(() {
             _status = 'Loading transactions: ${downloaded.length}…';
           });
@@ -430,8 +511,10 @@ class _SankeyPageState extends State<SankeyPage> {
           throw StateError('Transaction pagination exceeded the safety limit.');
         }
       }
+      ensureSameAccount();
       return downloaded;
     } catch (error) {
+      ensureSameAccount();
       final String description = error.toString().toLowerCase();
       final bool networkUnavailable =
           firefly.isOfflineSession ||
@@ -446,7 +529,9 @@ class _SankeyPageState extends State<SankeyPage> {
       if (networkUnavailable) {
         final List<TransactionRead> archived = await loadOfflineArchive();
         if (archived.isNotEmpty) {
-          if (mounted) {
+          if (mounted &&
+              firefly.currentAccountId == accountId &&
+              firefly.sessionGeneration == sessionGeneration) {
             setState(() {
               _status =
                   'Firefly III is unavailable. Using the last encrypted offline snapshot.';
@@ -462,6 +547,12 @@ class _SankeyPageState extends State<SankeyPage> {
   Future<void> _generateAndOpenSankeyMatic() async {
     if (_loading) return;
     final FireflyService firefly = context.read<FireflyService>();
+    final String accountId = firefly.currentAccountId;
+    final int sessionGeneration = firefly.sessionGeneration;
+    bool sameSession() =>
+        mounted &&
+        firefly.currentAccountId == accountId &&
+        firefly.sessionGeneration == sessionGeneration;
     try {
       _readDateRange();
     } on FormatException catch (error) {
@@ -482,6 +573,7 @@ class _SankeyPageState extends State<SankeyPage> {
     try {
       final List<TransactionRead> transactions =
           await _loadTransactionsForGeneration(firefly);
+      if (!sameSession()) return;
       if (transactions.isEmpty) {
         throw StateError(
           'There are no transactions in the selected date range.',
@@ -543,35 +635,35 @@ class _SankeyPageState extends State<SankeyPage> {
       });
 
       final bool opened = await _openSankeyMatic(diagram);
-      if (!mounted) return;
+      if (!sameSession()) return;
       setState(() {
         _status = opened
             ? 'SankeyMATIC opened with your filtered diagram.'
             : 'Diagram prepared. Opening was cancelled.';
       });
     } on FormatException catch (error) {
-      if (mounted) {
+      if (sameSession()) {
         setState(() {
           _error = error.message.toString();
           _status = null;
         });
       }
     } on ArgumentError catch (error) {
-      if (mounted) {
+      if (sameSession()) {
         setState(() {
           _error = error.message?.toString() ?? error.toString();
           _status = null;
         });
       }
     } catch (error) {
-      if (mounted) {
+      if (sameSession()) {
         setState(() {
           _error = error.toString();
           _status = null;
         });
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (sameSession()) setState(() => _loading = false);
     }
   }
 
