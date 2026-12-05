@@ -860,10 +860,7 @@ class _SankeyPageState extends State<SankeyPage> {
               .toList();
           break;
         case 'budgets':
-          final response = await api!.v1BudgetsGet(
-            page: page,
-            limit: pageSize,
-          );
+          final response = await api!.v1BudgetsGet(page: page, limit: pageSize);
           if (!response.isSuccessful || response.body == null) {
             throw StateError(
               'Firefly III could not load budgets (HTTP ${response.statusCode}).',
