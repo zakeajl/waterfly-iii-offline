@@ -27,7 +27,9 @@ class UriScheme {
 }
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.accountId = 'account_1'});
+
+  final String accountId;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
