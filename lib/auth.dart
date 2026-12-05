@@ -620,6 +620,12 @@ class FireflyService with ChangeNotifier {
     if (timezone == null || version == null) return false;
 
     _sessionGeneration++;
+    _syncingTransactions = false;
+    _transactionSyncProgress = 0;
+    _transactionSyncComplete = false;
+    _syncedTransactionCount = 0;
+    _lastTransactionSync = null;
+    _transactionSyncError = null;
     _currentAccountId = accountId;
     await storage.write(key: _activeAccountStorageKey, value: accountId);
     _currentUser = localUser;
@@ -671,6 +677,7 @@ class FireflyService with ChangeNotifier {
     try {
       final Map<String, dynamic>? existing = await offlineTransactionStore
           .readSyncState(scope: syncScope);
+      if (syncGeneration != _sessionGeneration) return;
       final bool hasCompleteSnapshot =
           existing?['complete'] == true && existing?['scope'] == syncScope;
       _transactionSyncComplete = hasCompleteSnapshot;
@@ -720,6 +727,9 @@ class FireflyService with ChangeNotifier {
           transactions,
           scope: syncScope,
         );
+        if (syncGeneration != _sessionGeneration) {
+          throw StateError('Account changed during offline history sync');
+        }
         count += transactions.length;
 
         final Meta$Pagination? pagination = response.body!.meta.pagination;
@@ -742,11 +752,15 @@ class FireflyService with ChangeNotifier {
         page++;
       }
 
+      if (syncGeneration != _sessionGeneration) {
+        throw StateError('Account changed during offline history sync');
+      }
       await offlineTransactionStore.completeSync(
         scope: syncScope,
         pageCount: page,
         transactionCount: count,
       );
+      if (syncGeneration != _sessionGeneration) return;
       _transactionSyncComplete = true;
       _lastTransactionSync = DateTime.now();
       _transactionSyncProgress = 1;
@@ -781,6 +795,7 @@ class FireflyService with ChangeNotifier {
     _offlineScope = null;
     _transStock = null;
     _syncingTransactions = false;
+    _transactionSyncProgress = 0;
     _transactionSyncComplete = false;
     _syncedTransactionCount = 0;
     _lastTransactionSync = null;
@@ -916,6 +931,12 @@ class FireflyService with ChangeNotifier {
     }
 
     _sessionGeneration++;
+    _syncingTransactions = false;
+    _transactionSyncProgress = 0;
+    _transactionSyncComplete = false;
+    _syncedTransactionCount = 0;
+    _lastTransactionSync = null;
+    _transactionSyncError = null;
     _currentAccountId = accountId;
     _currentUser = nextUser;
     defaultCurrency = nextDefaultCurrency;
