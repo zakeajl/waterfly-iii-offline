@@ -138,43 +138,43 @@ class _SankeyPageState extends State<SankeyPage> {
   // Keep the main Sankey layout free of inline editable form fields.
   Widget _dateInput(String label, TextEditingController controller) {
     final ColorScheme colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _editDate(label, controller),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 76),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border.all(color: colors.outline),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
-              const SizedBox(height: 5),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      controller.text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Icon(Icons.calendar_month, color: colors.primary, size: 20),
-                ],
-              ),
-            ],
-          ),
+    return OutlinedButton(
+      onPressed: () => _editDate(label, controller),
+      style: OutlinedButton.styleFrom(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        minimumSize: const Size(0, 76),
+        side: BorderSide(color: colors.outline),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
         ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  controller.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.calendar_month, color: colors.primary, size: 22),
+        ],
       ),
     );
   }
@@ -192,6 +192,7 @@ class _SankeyPageState extends State<SankeyPage> {
       firstDate: DateTime(2000, 1, 1),
       lastDate: DateTime(2100, 12, 31),
       initialEntryMode: DatePickerEntryMode.calendar,
+      useRootNavigator: true,
       helpText: label,
       fieldLabelText: label,
       cancelText: 'Cancel',
@@ -819,6 +820,7 @@ class _SankeyPageState extends State<SankeyPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (BuildContext sheetContext) {
         return StatefulBuilder(
@@ -1196,17 +1198,44 @@ class _SankeyPageState extends State<SankeyPage> {
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(color: colors.outlineVariant),
                 ),
-                child: ListTile(
-                  leading: Icon(Icons.tune, color: colors.primary),
-                  title: const Text(
-                    'Filters and diagram settings',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _showOptions,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                      alignment: Alignment.centerLeft,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(Icons.tune, color: colors.primary),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                'Filters and diagram settings',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Accounts, categories, budgets, tags and thresholds',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
                   ),
-                  subtitle: const Text(
-                    'Accounts, categories, budgets, tags and thresholds',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _showOptions,
                 ),
               ),
               if (_status != null || _error != null) ...<Widget>[
