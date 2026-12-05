@@ -93,11 +93,23 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
 
   late TabController _tabController;
   int screenIndex = 0;
+  int _sessionGeneration = -1;
   late List<NavDestination> navDestinations;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
+    final int sessionGeneration = context
+        .watch<FireflyService>()
+        .sessionGeneration;
+    if (_sessionGeneration != -1) {
+      _tabController.dispose();
+      if (_sessionGeneration != sessionGeneration) {
+        screenIndex = 0;
+      }
+    }
+    _sessionGeneration = sessionGeneration;
 
     navDestinations = <NavDestination>[
       NavDestination(
@@ -176,10 +188,14 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final int sessionGeneration = context
+        .watch<FireflyService>()
+        .sessionGeneration;
     final NavDestination currentPage = navDestinations[screenIndex];
     log.finest(() => "nav build(page: $screenIndex)");
 
     return ChangeNotifierProvider<NavPageElements>(
+      key: ValueKey<int>(sessionGeneration),
       create: (_) => NavPageElements(Text(navDestinations[0].label)),
       builder: (BuildContext context, _) => Scaffold(
         appBar: AppBar(
@@ -306,7 +322,9 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
             // Sankey chart canvas visible on Android after switching pages.
             Expanded(
               child: Column(
-                key: ValueKey<String>(currentPage.label),
+                key: ValueKey<String>(
+                  '${currentPage.label}:$sessionGeneration',
+                ),
                 children: <Widget>[
                   context.select((NavPageElements n) => n.appBarBottom) ??
                       const SizedBox.shrink(),
