@@ -36,6 +36,8 @@ class _SankeyPageState extends State<SankeyPage> {
   bool _includeBudgets = true;
   bool _loading = false;
   bool _loadingFilters = false;
+  bool _showOptionsInline = false;
+  String? _editingDateField;
   String? _generatedFlowText;
 
   String? _error;
@@ -140,7 +142,9 @@ class _SankeyPageState extends State<SankeyPage> {
   Widget _dateInput(String label, TextEditingController controller) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     return OutlinedButton(
-      onPressed: () => _editDate(label, controller),
+      onPressed: () => setState(() {
+        _editingDateField = _editingDateField == label ? null : label;
+      }),
       style: OutlinedButton.styleFrom(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -817,249 +821,133 @@ class _SankeyPageState extends State<SankeyPage> {
     );
   }
 
-  Future<void> _showOptions() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: false,
-      showDragHandle: true,
-      builder: (BuildContext sheetContext) {
-        return StatefulBuilder(
-          builder: (BuildContext sheetContext, StateSetter setSheetState) {
-            Widget filterControl({
-              required String label,
-              required String kind,
-              required bool includeMode,
-              required ValueChanged<bool> onModeChanged,
-              required TextEditingController includeController,
-              required TextEditingController excludeController,
-            }) {
-              final TextEditingController active = includeMode
-                  ? includeController
-                  : excludeController;
-              final int selectedCount = _list(active).length;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                elevation: 0,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              label,
-                              style: Theme.of(sheetContext)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          Text('$selectedCount selected'),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SegmentedButton<bool>(
-                        segments: const <ButtonSegment<bool>>[
-                          ButtonSegment<bool>(
-                            value: true,
-                            label: Text('Include'),
-                          ),
-                          ButtonSegment<bool>(
-                            value: false,
-                            label: Text('Exclude'),
-                          ),
-                        ],
-                        selected: <bool>{includeMode},
-                        onSelectionChanged: (Set<bool> value) {
-                          onModeChanged(value.first);
-                          setSheetState(() {});
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: _loadingFilters || _loading
-                            ? null
-                            : () async {
-                                await _chooseExclusions(
-                                  label: label,
-                                  kind: kind,
-                                  controller: active,
-                                );
-                                if (mounted) setSheetState(() {});
-                              },
-                        icon: const Icon(Icons.checklist),
-                        label: Text(
-                          selectedCount == 0
-                              ? 'Choose $label'
-                              : 'Edit selection',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
+  void _showOptions() {
+    setState(() => _showOptionsInline = !_showOptionsInline);
+  }
 
-            return SizedBox(
-              height: MediaQuery.of(sheetContext).size.height * 0.84,
-              child: Column(
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'Diagram options and filters',
-                            style: Theme.of(sheetContext).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      children: <Widget>[
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Show individual accounts'),
-                          value: _withAccounts,
-                          onChanged: (bool value) {
-                            setState(() => _withAccounts = value);
-                            setSheetState(() {});
-                          },
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Show asset accounts and transfers'),
-                          subtitle: const Text(
-                            'Transfers represent money in motion, not balances.',
-                          ),
-                          value: _withAssets,
-                          onChanged: (bool value) {
-                            setState(() => _withAssets = value);
-                            setSheetState(() {});
-                          },
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Include categories'),
-                          value: _includeCategories,
-                          onChanged: (bool value) {
-                            setState(() => _includeCategories = value);
-                            setSheetState(() {});
-                          },
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Include budgets'),
-                          value: _includeBudgets,
-                          onChanged: (bool value) {
-                            setState(() => _includeBudgets = value);
-                            setSheetState(() {});
-                          },
-                        ),
-                        const Divider(height: 24),
-                        filterControl(
-                          label: 'Accounts',
-                          kind: 'accounts',
-                          includeMode: _accountsIncludeMode,
-                          onModeChanged: (bool value) => setState(() {
-                            _accountsIncludeMode = value;
-                            _generatedFlowText = null;
-                          }),
-                          includeController: _includeAccounts,
-                          excludeController: _excludeAccounts,
-                        ),
-                        filterControl(
-                          label: 'Income categories',
-                          kind: 'incomeCategories',
-                          includeMode: _incomeCategoriesIncludeMode,
-                          onModeChanged: (bool value) => setState(() {
-                            _incomeCategoriesIncludeMode = value;
-                            _generatedFlowText = null;
-                          }),
-                          includeController: _includeIncomeCategories,
-                          excludeController: _excludeIncomeCategories,
-                        ),
-                        filterControl(
-                          label: 'Expense categories',
-                          kind: 'expenseCategories',
-                          includeMode: _expenseCategoriesIncludeMode,
-                          onModeChanged: (bool value) => setState(() {
-                            _expenseCategoriesIncludeMode = value;
-                            _generatedFlowText = null;
-                          }),
-                          includeController: _includeExpenseCategories,
-                          excludeController: _excludeExpenseCategories,
-                        ),
-                        filterControl(
-                          label: 'Budgets',
-                          kind: 'budgets',
-                          includeMode: _budgetsIncludeMode,
-                          onModeChanged: (bool value) => setState(() {
-                            _budgetsIncludeMode = value;
-                            _generatedFlowText = null;
-                          }),
-                          includeController: _includeBudgetNames,
-                          excludeController: _excludeBudgets,
-                        ),
-                        filterControl(
-                          label: 'Tags',
-                          kind: 'tags',
-                          includeMode: _tagsIncludeMode,
-                          onModeChanged: (bool value) => setState(() {
-                            _tagsIncludeMode = value;
-                            _generatedFlowText = null;
-                          }),
-                          includeController: _includeTags,
-                          excludeController: _excludeTags,
-                        ),
-                        const Divider(height: 24),
-                        Text(
-                          'Advanced settings',
-                          style: Theme.of(sheetContext).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 10),
-                        _amountField('Minimum transaction amount', _minTransaction),
-                        _amountField(
-                          'Minimum account total (needs accounts)',
-                          _minAccount,
-                        ),
-                        _amountField(
-                          'Group accounts below amount (needs accounts)',
-                          _groupAccounts,
-                        ),
-                        _amountField(
-                          'Group categories below amount',
-                          _groupCategories,
-                        ),
-                        _optionField(
-                          'SankeyMATIC base URL',
-                          _sankeyMaticUrl,
-                          hint: 'https://sankeymatic.com',
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+  Widget _optionsPanel() {
+    final TextEditingController accounts =
+        _accountsIncludeMode ? _includeAccounts : _excludeAccounts;
+    final TextEditingController income =
+        _incomeCategoriesIncludeMode
+            ? _includeIncomeCategories
+            : _excludeIncomeCategories;
+    final TextEditingController expenses =
+        _expenseCategoriesIncludeMode
+            ? _includeExpenseCategories
+            : _excludeExpenseCategories;
+    final TextEditingController budgets =
+        _budgetsIncludeMode ? _includeBudgetNames : _excludeBudgets;
+    final TextEditingController tags =
+        _tagsIncludeMode ? _includeTags : _excludeTags;
+
+    Widget modeSelector(String label, bool value, ValueChanged<bool> changed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          SegmentedButton<bool>(
+            segments: const <ButtonSegment<bool>>[
+              ButtonSegment<bool>(value: true, label: Text('Include')),
+              ButtonSegment<bool>(value: false, label: Text('Exclude')),
+            ],
+            selected: <bool>{value},
+            onSelectionChanged: (Set<bool> selection) {
+              setState(() {
+                changed(selection.first);
+                _generatedFlowText = null;
+              });
+            },
+          ),
+        ],
+      );
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                const Expanded(
+                  child: Text('Diagram options and filters',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: _showOptions,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show individual accounts'),
+              value: _withAccounts,
+              onChanged: (bool value) =>
+                  setState(() => _withAccounts = value),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show asset accounts and transfers'),
+              value: _withAssets,
+              onChanged: (bool value) =>
+                  setState(() => _withAssets = value),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include categories'),
+              value: _includeCategories,
+              onChanged: (bool value) =>
+                  setState(() => _includeCategories = value),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include budgets'),
+              value: _includeBudgets,
+              onChanged: (bool value) =>
+                  setState(() => _includeBudgets = value),
+            ),
+            const Divider(height: 24),
+            modeSelector('Accounts', _accountsIncludeMode,
+                (bool value) => _accountsIncludeMode = value),
+            _optionField('Account names (comma-separated)', accounts),
+            modeSelector('Income categories', _incomeCategoriesIncludeMode,
+                (bool value) => _incomeCategoriesIncludeMode = value),
+            _optionField('Income category names (comma-separated)', income),
+            modeSelector('Expense categories', _expenseCategoriesIncludeMode,
+                (bool value) => _expenseCategoriesIncludeMode = value),
+            _optionField('Expense category names (comma-separated)', expenses),
+            modeSelector('Budgets', _budgetsIncludeMode,
+                (bool value) => _budgetsIncludeMode = value),
+            _optionField('Budget names (comma-separated)', budgets),
+            modeSelector('Tags', _tagsIncludeMode,
+                (bool value) => _tagsIncludeMode = value),
+            _optionField('Tags (comma-separated)', tags),
+            const Divider(height: 24),
+            Text('Advanced settings',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 10),
+            _amountField('Minimum transaction amount', _minTransaction),
+            _amountField('Minimum account total (needs accounts)', _minAccount),
+            _amountField(
+                'Group accounts below amount (needs accounts)', _groupAccounts),
+            _amountField('Group categories below amount', _groupCategories),
+            _optionField('SankeyMATIC base URL', _sankeyMaticUrl,
+                hint: 'https://sankeymatic.com'),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1163,6 +1051,39 @@ class _SankeyPageState extends State<SankeyPage> {
                           ),
                         ],
                       ),
+                      if (_editingDateField != null) ...<Widget>[
+                        const SizedBox(height: 12),
+                        Card(
+                          margin: EdgeInsets.zero,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: CalendarDatePicker(
+                              initialDate: _editingDateField == 'Start date'
+                                  ? _startDate
+                                  : _endDate,
+                              firstDate: DateTime(2000, 1, 1),
+                              lastDate: DateTime(2100, 12, 31),
+                              onDateChanged: (DateTime picked) {
+                                setState(() {
+                                  final bool isStart =
+                                      _editingDateField == 'Start date';
+                                  if (isStart) {
+                                    _startDate = picked;
+                                    _startDateInput.text = _date(picked);
+                                  } else {
+                                    _endDate = picked;
+                                    _endDateInput.text = _date(picked);
+                                  }
+                                  _editingDateField = null;
+                                  _generatedFlowText = null;
+                                  _status = null;
+                                  _error = null;
+                                });
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       Text(
                         'Quick ranges',
@@ -1192,54 +1113,23 @@ class _SankeyPageState extends State<SankeyPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Card(
-                margin: EdgeInsets.zero,
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: colors.outlineVariant),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: _showOptions,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                      alignment: Alignment.centerLeft,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(Icons.tune, color: colors.primary),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                'Filters and diagram settings',
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Accounts, categories, budgets, tags and thresholds',
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right),
-                      ],
-                    ),
-                  ),
+              OutlinedButton.icon(
+                onPressed: _showOptions,
+                icon: Icon(_showOptionsInline ? Icons.expand_less : Icons.tune),
+                label: Text(_showOptionsInline
+                    ? 'Hide filters and diagram settings'
+                    : 'Filters and diagram settings'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(58),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
               ),
+              if (_showOptionsInline) ...<Widget>[
+                const SizedBox(height: 10),
+                _optionsPanel(),
+              ],
+              const SizedBox(height: 12),
               if (_status != null || _error != null) ...<Widget>[
                 const SizedBox(height: 12),
                 Container(
