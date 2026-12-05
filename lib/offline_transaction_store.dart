@@ -81,7 +81,7 @@ class OfflineTransactionStore {
     );
     final List<int> compressed = await _cipher.decrypt(
       box,
-      secretKey: await _key(),
+      secretKey: await _key(scope),
     );
     return gzip.decode(compressed);
   }
@@ -186,7 +186,7 @@ class OfflineTransactionStore {
       return _memoryCache!;
     }
 
-    final Map<String, dynamic>? state = await readSyncState();
+    final Map<String, dynamic>? state = await readSyncState(scope: scope);
     if (state == null || state['complete'] != true || state['scope'] != scope) {
       return <TransactionRead>[];
     }
