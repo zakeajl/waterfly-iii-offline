@@ -136,6 +136,7 @@ class _SankeyPageState extends State<SankeyPage> {
 
   // Date editing is deliberately launched in a bounded dialog, not inline.
   // Keep the main Sankey layout free of inline editable form fields.
+  // Version 1.3.7: keep date controls as explicit tappable buttons.
   Widget _dateInput(String label, TextEditingController controller) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     return OutlinedButton(
@@ -1115,7 +1116,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'REDESIGN 1.3.6',
+                      'REDESIGN 1.3.7',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: colors.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
