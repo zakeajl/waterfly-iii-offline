@@ -392,6 +392,7 @@ class FireflyService with ChangeNotifier {
   String _currentAccountId = 'account_1';
   String get currentAccountId => _currentAccountId;
   int _sessionGeneration = 0;
+  int get sessionGeneration => _sessionGeneration;
 
   static const List<String> accountIds = <String>['account_1', 'account_2'];
   static const String _activeAccountStorageKey = 'active_account_id_v1';
@@ -787,6 +788,7 @@ class FireflyService with ChangeNotifier {
     if (accountId == _currentAccountId) return;
 
     _sessionGeneration++;
+    _currentAccountId = accountId;
     _currentUser = null;
     _signedIn = false;
     _isOfflineSession = false;
@@ -799,7 +801,9 @@ class FireflyService with ChangeNotifier {
     _lastTransactionSync = null;
     _transactionSyncError = null;
     _storageSignInException = null;
+    await storage.write(key: _activeAccountStorageKey, value: accountId);
     OfflineCacheClient.resetCacheUsage();
+    notifyListeners();
 
     final bool restored = await signInFromStorage(accountId: accountId);
     if (!restored) {
