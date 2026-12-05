@@ -391,6 +391,7 @@ class FireflyService with ChangeNotifier {
 
   String _currentAccountId = 'account_1';
   String get currentAccountId => _currentAccountId;
+  int _sessionGeneration = 0;
 
   static const List<String> accountIds = <String>['account_1', 'account_2'];
   static const String _activeAccountStorageKey = 'active_account_id_v1';
@@ -618,6 +619,7 @@ class FireflyService with ChangeNotifier {
     final String? version = metadata['apiVersion'] as String?;
     if (timezone == null || version == null) return false;
 
+    _sessionGeneration++;
     _currentAccountId = accountId;
     await storage.write(key: _activeAccountStorageKey, value: accountId);
     _currentUser = localUser;
@@ -657,6 +659,8 @@ class FireflyService with ChangeNotifier {
     if (!_signedIn || _isOfflineSession || _syncingTransactions) return;
 
     final String syncScope = _offlineScope!;
+    final int syncGeneration = _sessionGeneration;
+    final FireflyIii syncApi = api;
 
     const int pageSize = 100;
     _syncingTransactions = true;
@@ -688,11 +692,17 @@ class FireflyService with ChangeNotifier {
       int count = 0;
 
       while (page <= totalPages) {
-        final Response<TransactionArray> response = await api.v1TransactionsGet(
+        if (syncGeneration != _sessionGeneration) {
+          throw StateError('Account changed during offline history sync');
+        }
+        final Response<TransactionArray> response = await syncApi.v1TransactionsGet(
           page: page,
           limit: pageSize,
           type: .all,
         );
+        if (syncGeneration != _sessionGeneration) {
+          throw StateError('Account changed during offline history sync');
+        }
         if (!response.isSuccessful || response.body == null) {
           throw Exception(
             "Unable to download transaction page $page: ${response.error}",
@@ -743,12 +753,18 @@ class FireflyService with ChangeNotifier {
       _syncedTransactionCount = count;
       log.info("Offline transaction history saved: $count transactions");
     } catch (error, stackTrace) {
-      await offlineTransactionStore.abortSync(scope: syncScope);
-      _transactionSyncError = error.toString();
-      log.warning("Full transaction history sync failed", error, stackTrace);
+      if (syncGeneration == _sessionGeneration) {
+        await offlineTransactionStore.abortSync(scope: syncScope);
+        _transactionSyncError = error.toString();
+        log.warning("Full transaction history sync failed", error, stackTrace);
+      } else {
+        log.info('Discarding sync result because the active account changed');
+      }
     } finally {
-      _syncingTransactions = false;
-      notifyListeners();
+      if (syncGeneration == _sessionGeneration) {
+        _syncingTransactions = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -758,6 +774,7 @@ class FireflyService with ChangeNotifier {
     }
     if (accountId == _currentAccountId) return;
 
+    _sessionGeneration++;
     _currentUser = null;
     _signedIn = false;
     _isOfflineSession = false;
@@ -780,6 +797,7 @@ class FireflyService with ChangeNotifier {
 
   Future<void> signOut() async {
     log.config("FireflyService->signOut()");
+    _sessionGeneration++;
     _currentUser = null;
     _signedIn = false;
     _isOfflineSession = false;
@@ -897,6 +915,7 @@ class FireflyService with ChangeNotifier {
       client.close();
     }
 
+    _sessionGeneration++;
     _currentAccountId = accountId;
     _currentUser = nextUser;
     defaultCurrency = nextDefaultCurrency;
