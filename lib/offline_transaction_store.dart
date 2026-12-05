@@ -21,40 +21,41 @@ class OfflineTransactionStore {
   );
   static final AesGcm _cipher = AesGcm.with256bits();
 
-  Future<SecretKey>? _keyFuture;
-  Future<Directory>? _rootFuture;
+  final Map<String, Future<SecretKey>> _keyFutures = <String, Future<SecretKey>>{};
+  final Map<String, Future<Directory>> _rootFutures = <String, Future<Directory>>{};
   List<TransactionRead>? _memoryCache;
   String? _memoryCacheScope;
 
-  Future<Directory> _root() {
-    return _rootFuture ??= _loadRoot();
+  Future<Directory> _root(String scope) {
+    return _rootFutures.putIfAbsent(scope, () => _loadRoot(scope));
   }
 
-  Future<Directory> _loadRoot() async {
+  Future<Directory> _loadRoot(String scope) async {
     final Directory support = await getApplicationSupportDirectory();
-    final Directory root = Directory('${support.path}/offline_transactions');
+    final Directory root = Directory('${support.path}/offline_transactions/$scope');
     await root.create(recursive: true);
     return root;
   }
 
-  Future<SecretKey> _key() {
-    return _keyFuture ??= _loadKey();
+  Future<SecretKey> _key(String scope) {
+    return _keyFutures.putIfAbsent(scope, () => _loadKey(scope));
   }
 
-  Future<SecretKey> _loadKey() async {
-    String? encoded = await _secureStorage.read(key: _encryptionKeyName);
+  Future<SecretKey> _loadKey(String scope) async {
+    final String keyName = '${_encryptionKeyName}_$scope';
+    String? encoded = await _secureStorage.read(key: keyName);
     if (encoded == null) {
       final SecretKey generated = await _cipher.newSecretKey();
       encoded = base64UrlEncode(await generated.extractBytes());
-      await _secureStorage.write(key: _encryptionKeyName, value: encoded);
+      await _secureStorage.write(key: keyName, value: encoded);
     }
     return SecretKey(base64Url.decode(encoded));
   }
 
-  Future<void> _writeEncrypted(File file, List<int> clearBytes) async {
+  Future<void> _writeEncrypted(File file, List<int> clearBytes, String scope) async {
     final SecretBox encrypted = await _cipher.encrypt(
       gzip.encode(clearBytes),
-      secretKey: await _key(),
+      secretKey: await _key(scope),
     );
     final Map<String, String> envelope = <String, String>{
       'nonce': base64Encode(encrypted.nonce),
@@ -70,7 +71,7 @@ class OfflineTransactionStore {
     await temporary.rename(file.path);
   }
 
-  Future<List<int>> _readEncrypted(File file) async {
+  Future<List<int>> _readEncrypted(File file, String scope) async {
     final Map<String, dynamic> envelope =
         jsonDecode(await file.readAsString()) as Map<String, dynamic>;
     final SecretBox box = SecretBox(
@@ -86,8 +87,8 @@ class OfflineTransactionStore {
   }
 
   /// Starts a new full sync without touching the currently usable snapshot.
-  Future<void> beginSync() async {
-    final Directory root = await _root();
+  Future<void> beginSync({required String scope}) async {
+    final Directory root = await _root(scope);
     final Directory staging = Directory('${root.path}/staging');
     if (await staging.exists()) {
       await staging.delete(recursive: true);
@@ -98,8 +99,8 @@ class OfflineTransactionStore {
   }
 
   /// Saves one page to the staging snapshot.
-  Future<void> savePage(int page, List<TransactionRead> transactions) async {
-    final Directory root = await _root();
+  Future<void> savePage(int page, List<TransactionRead> transactions, {required String scope}) async {
+    final Directory root = await _root(scope);
     final Directory staging = Directory('${root.path}/staging');
     if (!await staging.exists()) {
       throw StateError('Offline transaction sync has not been started');
@@ -109,7 +110,7 @@ class OfflineTransactionStore {
     final List<Map<String, dynamic>> json = transactions
         .map((TransactionRead transaction) => transaction.toJson())
         .toList(growable: false);
-    await _writeEncrypted(file, utf8.encode(jsonEncode(json)));
+    await _writeEncrypted(file, utf8.encode(jsonEncode(json)), scope);
   }
 
   /// Atomically promotes the staged pages to the current offline snapshot.
@@ -118,7 +119,7 @@ class OfflineTransactionStore {
     required int pageCount,
     required int transactionCount,
   }) async {
-    final Directory root = await _root();
+    final Directory root = await _root(scope);
     final Directory staging = Directory('${root.path}/staging');
     final Directory current = Directory('${root.path}/current');
     final Directory backup = Directory('${root.path}/previous');
@@ -151,21 +152,21 @@ class OfflineTransactionStore {
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
       'complete': true,
     };
-    await _secureStorage.write(key: _syncStateKey, value: jsonEncode(state));
+    await _secureStorage.write(key: '${_syncStateKey}_$scope', value: jsonEncode(state));
     _memoryCache = null;
     _memoryCacheScope = null;
   }
 
-  Future<void> abortSync() async {
-    final Directory root = await _root();
+  Future<void> abortSync({required String scope}) async {
+    final Directory root = await _root(scope);
     final Directory staging = Directory('${root.path}/staging');
     if (await staging.exists()) {
       await staging.delete(recursive: true);
     }
   }
 
-  Future<Map<String, dynamic>?> readSyncState() async {
-    final String? value = await _secureStorage.read(key: _syncStateKey);
+  Future<Map<String, dynamic>?> readSyncState({required String scope}) async {
+    final String? value = await _secureStorage.read(key: '${_syncStateKey}_$scope');
     if (value == null) return null;
     try {
       return jsonDecode(value) as Map<String, dynamic>;
@@ -190,7 +191,7 @@ class OfflineTransactionStore {
       return <TransactionRead>[];
     }
 
-    final Directory root = await _root();
+    final Directory root = await _root(scope);
     final Directory current = Directory('${root.path}/current');
     if (!await current.exists()) return <TransactionRead>[];
 
@@ -204,7 +205,7 @@ class OfflineTransactionStore {
 
     final List<TransactionRead> transactions = <TransactionRead>[];
     for (final File page in pages) {
-      final List<int> clearBytes = await _readEncrypted(page);
+      final List<int> clearBytes = await _readEncrypted(page, scope);
       final List<dynamic> decoded =
           jsonDecode(utf8.decode(clearBytes)) as List<dynamic>;
       transactions.addAll(
@@ -221,20 +222,30 @@ class OfflineTransactionStore {
     return transactions;
   }
 
-  Future<void> clear() async {
+  Future<void> clear({String? scope}) async {
     _memoryCache = null;
     _memoryCacheScope = null;
-    _keyFuture = null;
-    _rootFuture = null;
+    if (scope == null) {
+      try {
+        final Directory support = await getApplicationSupportDirectory();
+        final Directory root = Directory('${support.path}/offline_transactions');
+        if (await root.exists()) await root.delete(recursive: true);
+      } catch (_) {}
+      _rootFutures.clear();
+      _keyFutures.clear();
+      await _secureStorage.delete(key: _encryptionKeyName);
+      await _secureStorage.delete(key: _syncStateKey);
+      return;
+    }
+    _rootFutures.remove(scope);
+    _keyFutures.remove(scope);
     try {
-      final Directory root = await _root();
-      if (await root.exists()) {
-        await root.delete(recursive: true);
-      }
+      final Directory root = await _root(scope);
+      if (await root.exists()) await root.delete(recursive: true);
     } catch (_) {
       // Sign-out must succeed even if local file cleanup fails.
     }
-    await _secureStorage.delete(key: _encryptionKeyName);
-    await _secureStorage.delete(key: _syncStateKey);
+    await _secureStorage.delete(key: '${_encryptionKeyName}_$scope');
+    await _secureStorage.delete(key: '${_syncStateKey}_$scope');
   }
 }
