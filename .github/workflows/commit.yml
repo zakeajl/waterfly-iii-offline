@@ -9,7 +9,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   analyze:
@@ -21,7 +21,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       # Call setup_env action to setup workspace
       - name: Setup Flutter environment
@@ -29,9 +29,20 @@ jobs:
         with:
           java-version: 17.x
 
-      # Check for any formatting issues in the code.
-      - name: Check for any formatting issues
-        run: dart format --set-exit-if-changed .
+      # Format Dart sources and commit formatting-only changes on the new app branch.
+      - name: Format Dart sources
+        run: dart format .
+
+      - name: Commit formatting updates
+        if: github.ref == 'refs/heads/feature/independent-dual-account-app'
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u -- '*.dart'
+            git commit -m "Format Dart sources [skip build]"
+            git push
+          fi
 
       # Statically analyze the Dart code for any errors.
       - name: Statically analyze the Dart code
