@@ -36,12 +36,14 @@ jobs:
       - name: Commit formatting updates
         if: github.ref == 'refs/heads/feature/independent-dual-account-app'
         run: |
-          if ! git diff --quiet; then
+          if ! git diff --quiet -- '*.dart'; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -u -- '*.dart'
-            git commit -m "Format Dart sources [skip build]"
-            git push
+            if ! git diff --cached --quiet; then
+              git commit -m "Format Dart sources [skip build]"
+              git push
+            fi
           fi
 
       # Statically analyze the Dart code for any errors.
