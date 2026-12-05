@@ -193,6 +193,7 @@ class _SankeyPageState extends State<SankeyPage> {
       firstDate: DateTime(2000, 1, 1),
       lastDate: DateTime(2100, 12, 31),
       initialEntryMode: DatePickerEntryMode.calendar,
+      useRootNavigator: false,
       helpText: label,
       fieldLabelText: label,
       cancelText: 'Cancel',
@@ -679,6 +680,7 @@ class _SankeyPageState extends State<SankeyPage> {
       final Set<String> selected = _list(controller).toSet();
       final Set<String>? result = await showDialog<Set<String>>(
         context: context,
+        useRootNavigator: false,
         builder: (BuildContext dialogContext) => StatefulBuilder(
           builder: (BuildContext dialogContext, StateSetter setDialogState) {
             final List<String> visible = sorted
@@ -820,7 +822,7 @@ class _SankeyPageState extends State<SankeyPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      useRootNavigator: true,
+      useRootNavigator: false,
       showDragHandle: true,
       builder: (BuildContext sheetContext) {
         return StatefulBuilder(
