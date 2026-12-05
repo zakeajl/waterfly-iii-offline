@@ -21,8 +21,10 @@ class OfflineTransactionStore {
   );
   static final AesGcm _cipher = AesGcm.with256bits();
 
-  final Map<String, Future<SecretKey>> _keyFutures = <String, Future<SecretKey>>{};
-  final Map<String, Future<Directory>> _rootFutures = <String, Future<Directory>>{};
+  final Map<String, Future<SecretKey>> _keyFutures =
+      <String, Future<SecretKey>>{};
+  final Map<String, Future<Directory>> _rootFutures =
+      <String, Future<Directory>>{};
   List<TransactionRead>? _memoryCache;
   String? _memoryCacheScope;
 
@@ -32,7 +34,9 @@ class OfflineTransactionStore {
 
   Future<Directory> _loadRoot(String scope) async {
     final Directory support = await getApplicationSupportDirectory();
-    final Directory root = Directory('${support.path}/offline_transactions/$scope');
+    final Directory root = Directory(
+      '${support.path}/offline_transactions/$scope',
+    );
     await root.create(recursive: true);
     return root;
   }
@@ -52,7 +56,11 @@ class OfflineTransactionStore {
     return SecretKey(base64Url.decode(encoded));
   }
 
-  Future<void> _writeEncrypted(File file, List<int> clearBytes, String scope) async {
+  Future<void> _writeEncrypted(
+    File file,
+    List<int> clearBytes,
+    String scope,
+  ) async {
     final SecretBox encrypted = await _cipher.encrypt(
       gzip.encode(clearBytes),
       secretKey: await _key(scope),
@@ -99,7 +107,11 @@ class OfflineTransactionStore {
   }
 
   /// Saves one page to the staging snapshot.
-  Future<void> savePage(int page, List<TransactionRead> transactions, {required String scope}) async {
+  Future<void> savePage(
+    int page,
+    List<TransactionRead> transactions, {
+    required String scope,
+  }) async {
     final Directory root = await _root(scope);
     final Directory staging = Directory('${root.path}/staging');
     if (!await staging.exists()) {
@@ -152,7 +164,10 @@ class OfflineTransactionStore {
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
       'complete': true,
     };
-    await _secureStorage.write(key: '${_syncStateKey}_$scope', value: jsonEncode(state));
+    await _secureStorage.write(
+      key: '${_syncStateKey}_$scope',
+      value: jsonEncode(state),
+    );
     _memoryCache = null;
     _memoryCacheScope = null;
   }
@@ -166,7 +181,9 @@ class OfflineTransactionStore {
   }
 
   Future<Map<String, dynamic>?> readSyncState({required String scope}) async {
-    final String? value = await _secureStorage.read(key: '${_syncStateKey}_$scope');
+    final String? value = await _secureStorage.read(
+      key: '${_syncStateKey}_$scope',
+    );
     if (value == null) return null;
     try {
       return jsonDecode(value) as Map<String, dynamic>;
@@ -228,7 +245,9 @@ class OfflineTransactionStore {
     if (scope == null) {
       try {
         final Directory support = await getApplicationSupportDirectory();
-        final Directory root = Directory('${support.path}/offline_transactions');
+        final Directory root = Directory(
+          '${support.path}/offline_transactions',
+        );
         if (await root.exists()) await root.delete(recursive: true);
       } catch (_) {}
       _rootFutures.clear();

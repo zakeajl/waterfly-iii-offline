@@ -163,9 +163,7 @@ class _SankeyPageState extends State<SankeyPage> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         minimumSize: const Size(0, 76),
         side: BorderSide(color: colors.outline),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       child: Row(
         children: <Widget>[
@@ -209,9 +207,7 @@ class _SankeyPageState extends State<SankeyPage> {
     final int cellCount = ((firstWeekday + daysInMonth + 6) ~/ 7) * 7;
     final bool canGoPrevious = month.year > 2000 || month.month > 1;
     final bool canGoNext = month.year < 2100 || month.month < 12;
-    const List<String> weekdays = <String>[
-      'M', 'T', 'W', 'T', 'F', 'S', 'S',
-    ];
+    const List<String> weekdays = <String>['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
     return Card(
       margin: EdgeInsets.zero,
@@ -226,7 +222,10 @@ class _SankeyPageState extends State<SankeyPage> {
                   tooltip: 'Previous month',
                   onPressed: canGoPrevious
                       ? () => setState(() {
-                          _calendarMonth = DateTime(month.year, month.month - 1);
+                          _calendarMonth = DateTime(
+                            month.year,
+                            month.month - 1,
+                          );
                         })
                       : null,
                   icon: const Icon(Icons.chevron_left),
@@ -245,7 +244,10 @@ class _SankeyPageState extends State<SankeyPage> {
                   tooltip: 'Next month',
                   onPressed: canGoNext
                       ? () => setState(() {
-                          _calendarMonth = DateTime(month.year, month.month + 1);
+                          _calendarMonth = DateTime(
+                            month.year,
+                            month.month + 1,
+                          );
                         })
                       : null,
                   icon: const Icon(Icons.chevron_right),
@@ -254,14 +256,16 @@ class _SankeyPageState extends State<SankeyPage> {
             ),
             Row(
               children: weekdays
-                  .map((String day) => Expanded(
-                    child: Center(
-                      child: Text(
-                        day,
-                        style: Theme.of(context).textTheme.labelMedium,
+                  .map(
+                    (String day) => Expanded(
+                      child: Center(
+                        child: Text(
+                          day,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
                       ),
                     ),
-                  ))
+                  )
                   .toList(),
             ),
             const SizedBox(height: 4),
@@ -293,10 +297,12 @@ class _SankeyPageState extends State<SankeyPage> {
                         minimumSize: const Size(0, 0),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: const CircleBorder(),
-                        backgroundColor:
-                            isSelected ? colors.primaryContainer : null,
-                        foregroundColor:
-                            isSelected ? colors.onPrimaryContainer : null,
+                        backgroundColor: isSelected
+                            ? colors.primaryContainer
+                            : null,
+                        foregroundColor: isSelected
+                            ? colors.onPrimaryContainer
+                            : null,
                       ),
                       onPressed: () {
                         setState(() {
@@ -875,10 +881,7 @@ class _SankeyPageState extends State<SankeyPage> {
     );
   }
 
-  Widget _filterChoicesPanel(
-    String label,
-    TextEditingController controller,
-  ) {
+  Widget _filterChoicesPanel(String label, TextEditingController controller) {
     return Card(
       margin: const EdgeInsets.only(top: 4),
       child: Padding(
@@ -965,20 +968,21 @@ class _SankeyPageState extends State<SankeyPage> {
   }
 
   Widget _optionsPanel() {
-    final TextEditingController accounts =
-        _accountsIncludeMode ? _includeAccounts : _excludeAccounts;
-    final TextEditingController income =
-        _incomeCategoriesIncludeMode
-            ? _includeIncomeCategories
-            : _excludeIncomeCategories;
-    final TextEditingController expenses =
-        _expenseCategoriesIncludeMode
-            ? _includeExpenseCategories
-            : _excludeExpenseCategories;
-    final TextEditingController budgets =
-        _budgetsIncludeMode ? _includeBudgetNames : _excludeBudgets;
-    final TextEditingController tags =
-        _tagsIncludeMode ? _includeTags : _excludeTags;
+    final TextEditingController accounts = _accountsIncludeMode
+        ? _includeAccounts
+        : _excludeAccounts;
+    final TextEditingController income = _incomeCategoriesIncludeMode
+        ? _includeIncomeCategories
+        : _excludeIncomeCategories;
+    final TextEditingController expenses = _expenseCategoriesIncludeMode
+        ? _includeExpenseCategories
+        : _excludeExpenseCategories;
+    final TextEditingController budgets = _budgetsIncludeMode
+        ? _includeBudgetNames
+        : _excludeBudgets;
+    final TextEditingController tags = _tagsIncludeMode
+        ? _includeTags
+        : _excludeTags;
 
     Widget modeSelector(String label, bool value, ValueChanged<bool> changed) {
       return Column(
@@ -1020,8 +1024,10 @@ class _SankeyPageState extends State<SankeyPage> {
             Row(
               children: <Widget>[
                 const Expanded(
-                  child: Text('Diagram options and filters',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  child: Text(
+                    'Diagram options and filters',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Close',
@@ -1034,15 +1040,13 @@ class _SankeyPageState extends State<SankeyPage> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Show individual accounts'),
               value: _withAccounts,
-              onChanged: (bool value) =>
-                  setState(() => _withAccounts = value),
+              onChanged: (bool value) => setState(() => _withAccounts = value),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Show asset accounts and transfers'),
               value: _withAssets,
-              onChanged: (bool value) =>
-                  setState(() => _withAssets = value),
+              onChanged: (bool value) => setState(() => _withAssets = value),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1059,20 +1063,43 @@ class _SankeyPageState extends State<SankeyPage> {
                   setState(() => _includeBudgets = value),
             ),
             const Divider(height: 24),
-            modeSelector('Accounts', _accountsIncludeMode,
-                (bool value) => _accountsIncludeMode = value),
+            modeSelector(
+              'Accounts',
+              _accountsIncludeMode,
+              (bool value) => _accountsIncludeMode = value,
+            ),
             _filterChoiceButton('Choose accounts', 'accounts', accounts),
-            modeSelector('Income categories', _incomeCategoriesIncludeMode,
-                (bool value) => _incomeCategoriesIncludeMode = value),
-            _filterChoiceButton('Choose income categories', 'incomeCategories', income),
-            modeSelector('Expense categories', _expenseCategoriesIncludeMode,
-                (bool value) => _expenseCategoriesIncludeMode = value),
-            _filterChoiceButton('Choose expense categories', 'expenseCategories', expenses),
-            modeSelector('Budgets', _budgetsIncludeMode,
-                (bool value) => _budgetsIncludeMode = value),
+            modeSelector(
+              'Income categories',
+              _incomeCategoriesIncludeMode,
+              (bool value) => _incomeCategoriesIncludeMode = value,
+            ),
+            _filterChoiceButton(
+              'Choose income categories',
+              'incomeCategories',
+              income,
+            ),
+            modeSelector(
+              'Expense categories',
+              _expenseCategoriesIncludeMode,
+              (bool value) => _expenseCategoriesIncludeMode = value,
+            ),
+            _filterChoiceButton(
+              'Choose expense categories',
+              'expenseCategories',
+              expenses,
+            ),
+            modeSelector(
+              'Budgets',
+              _budgetsIncludeMode,
+              (bool value) => _budgetsIncludeMode = value,
+            ),
             _filterChoiceButton('Choose budgets', 'budgets', budgets),
-            modeSelector('Tags', _tagsIncludeMode,
-                (bool value) => _tagsIncludeMode = value),
+            modeSelector(
+              'Tags',
+              _tagsIncludeMode,
+              (bool value) => _tagsIncludeMode = value,
+            ),
             _filterChoiceButton('Choose tags', 'tags', tags),
           ],
         ),
@@ -1216,9 +1243,11 @@ class _SankeyPageState extends State<SankeyPage> {
               OutlinedButton.icon(
                 onPressed: _showOptions,
                 icon: Icon(_showOptionsInline ? Icons.expand_less : Icons.tune),
-                label: Text(_showOptionsInline
-                    ? 'Hide filters and diagram settings'
-                    : 'Filters and diagram settings'),
+                label: Text(
+                  _showOptionsInline
+                      ? 'Hide filters and diagram settings'
+                      : 'Filters and diagram settings',
+                ),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(58),
                   alignment: Alignment.centerLeft,
@@ -1245,7 +1274,9 @@ class _SankeyPageState extends State<SankeyPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Icon(
-                        _error == null ? Icons.info_outline : Icons.error_outline,
+                        _error == null
+                            ? Icons.info_outline
+                            : Icons.error_outline,
                         color: _error == null
                             ? colors.onSecondaryContainer
                             : colors.onErrorContainer,
@@ -1290,7 +1321,8 @@ class _SankeyPageState extends State<SankeyPage> {
                           ),
                           IconButton(
                             tooltip: 'Copy flow text',
-                            onPressed: _generatedFlowText == null ||
+                            onPressed:
+                                _generatedFlowText == null ||
                                     _generatedFlowText!.isEmpty
                                 ? null
                                 : () async {
@@ -1298,7 +1330,9 @@ class _SankeyPageState extends State<SankeyPage> {
                                       ClipboardData(text: _generatedFlowText!),
                                     );
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         const SnackBar(
                                           content: Text('Flow text copied.'),
                                         ),
@@ -1313,9 +1347,8 @@ class _SankeyPageState extends State<SankeyPage> {
                       if (_generatedFlowText == null)
                         Text(
                           'Your generated flow lines will appear here. You can select and copy them or send them to SankeyMATIC.',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         )
                       else
                         Container(

@@ -408,11 +408,13 @@ class FireflyService with ChangeNotifier {
       final String? name = await storage.read(
         key: _accountStorageKey(id, 'name'),
       );
-      profiles.add(FireflyAccountProfile(
-        id: id,
-        name: name ?? 'Cuenta ${i + 1}',
-        host: host,
-      ));
+      profiles.add(
+        FireflyAccountProfile(
+          id: id,
+          name: name ?? 'Cuenta ${i + 1}',
+          host: host,
+        ),
+      );
     }
     return profiles;
   }
@@ -499,12 +501,14 @@ class FireflyService with ChangeNotifier {
 
   Future<bool> signInFromStorage({String? accountId}) async {
     _storageSignInException = null;
-    final String selectedAccountId = accountId ??
+    final String selectedAccountId =
+        accountId ??
         await storage.read(key: _activeAccountStorageKey) ??
         'account_1';
     if (!accountIds.contains(selectedAccountId)) return false;
-    final AuthCredentials storedCredentials =
-        await readStoredCredentials(accountId: selectedAccountId);
+    final AuthCredentials storedCredentials = await readStoredCredentials(
+      accountId: selectedAccountId,
+    );
     final String? apiHost = storedCredentials.host;
     final String? apiKey = storedCredentials.apiKey;
     final String? customHeadersRaw = storedCredentials.customHeadersRaw;

@@ -159,7 +159,9 @@ class SettingsPageState extends State<SettingsPage>
           builder: (BuildContext context, FireflyService firefly, _) {
             return ListTile(
               title: const Text('Firefly accounts'),
-              subtitle: Text('Active: ${firefly.currentAccountId == 'account_1' ? 'Cuenta 1' : 'Cuenta 2'}'),
+              subtitle: Text(
+                'Active: ${firefly.currentAccountId == 'account_1' ? 'Cuenta 1' : 'Cuenta 2'}',
+              ),
               leading: const CircleAvatar(child: Icon(Icons.switch_account)),
               onTap: () {
                 showDialog<void>(
@@ -475,7 +477,6 @@ class ThemeDialog extends StatelessWidget {
   }
 }
 
-
 class AccountProfilesDialog extends StatefulWidget {
   const AccountProfilesDialog({super.key, required this.parentContext});
 
@@ -496,8 +497,9 @@ class _AccountProfilesDialogState extends State<AccountProfilesDialog> {
   }
 
   Future<void> _loadProfiles() async {
-    final List<FireflyAccountProfile> profiles =
-        await widget.parentContext.read<FireflyService>().getAccountProfiles();
+    final List<FireflyAccountProfile> profiles = await widget.parentContext
+        .read<FireflyService>()
+        .getAccountProfiles();
     if (!mounted) return;
     setState(() {
       _profiles = profiles;
@@ -516,23 +518,22 @@ class _AccountProfilesDialogState extends State<AccountProfilesDialog> {
 
   Future<void> _activate(FireflyAccountProfile profile) async {
     Navigator.of(context).pop();
-    final FireflyService firefly =
-        widget.parentContext.read<FireflyService>();
+    final FireflyService firefly = widget.parentContext.read<FireflyService>();
     if (profile.configured) {
       await firefly.switchAccount(profile.id);
       if (firefly.signedIn) return;
     }
     await Navigator.of(widget.parentContext).push(
       MaterialPageRoute<Widget>(
-        builder: (BuildContext context) =>
-            LoginPage(accountId: profile.id),
+        builder: (BuildContext context) => LoginPage(accountId: profile.id),
       ),
     );
   }
 
   Future<void> _rename(FireflyAccountProfile profile) async {
-    final TextEditingController controller =
-        TextEditingController(text: profile.name);
+    final TextEditingController controller = TextEditingController(
+      text: profile.name,
+    );
     final String? name = await showDialog<String>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
@@ -608,9 +609,7 @@ class _AccountProfilesDialogState extends State<AccountProfilesDialog> {
                   const Divider(),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.add),
-                    ),
+                    leading: const CircleAvatar(child: Icon(Icons.add)),
                     title: Text(
                       _profiles.length > 1 && _profiles[1].configured
                           ? 'Reconfigure second account'
