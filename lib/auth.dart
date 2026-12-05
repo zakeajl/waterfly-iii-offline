@@ -507,6 +507,7 @@ class FireflyService with ChangeNotifier {
         await storage.read(key: _activeAccountStorageKey) ??
         'account_1';
     if (!accountIds.contains(selectedAccountId)) return false;
+    _currentAccountId = selectedAccountId;
     final AuthCredentials storedCredentials = await readStoredCredentials(
       accountId: selectedAccountId,
     );
