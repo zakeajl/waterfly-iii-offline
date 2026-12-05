@@ -161,6 +161,20 @@ class AuthCredentials {
   final String? customHeadersRaw;
 }
 
+class FireflyAccountProfile {
+  const FireflyAccountProfile({
+    required this.id,
+    required this.name,
+    this.host,
+  });
+
+  final String id;
+  final String name;
+  final String? host;
+
+  bool get configured => host?.isNotEmpty ?? false;
+}
+
 http.Client get httpClient => OfflineCacheClient(
   Platform.isAndroid
       ? CronetClient.fromCronetEngine(
@@ -371,6 +385,47 @@ class FireflyService with ChangeNotifier {
   String? _transactionSyncError;
   String? get transactionSyncError => _transactionSyncError;
 
+  String _currentAccountId = 'account_1';
+  String get currentAccountId => _currentAccountId;
+
+  static const List<String> accountIds = <String>['account_1', 'account_2'];
+  static const String _activeAccountStorageKey = 'active_account_id_v1';
+
+  String _accountStorageKey(String accountId, String field) =>
+      '${accountId}_${field}_v1';
+
+  Future<List<FireflyAccountProfile>> getAccountProfiles() async {
+    final List<FireflyAccountProfile> profiles = <FireflyAccountProfile>[];
+    for (int i = 0; i < accountIds.length; i++) {
+      final String id = accountIds[i];
+      final String? host = await storage.read(
+        key: _accountStorageKey(id, 'api_host'),
+      );
+      final String? name = await storage.read(
+        key: _accountStorageKey(id, 'name'),
+      );
+      profiles.add(FireflyAccountProfile(
+        id: id,
+        name: name ?? 'Cuenta ${i + 1}',
+        host: host,
+      ));
+    }
+    return profiles;
+  }
+
+  Future<void> renameAccount(String accountId, String name) async {
+    if (!accountIds.contains(accountId)) {
+      throw ArgumentError.value(accountId, 'accountId');
+    }
+    await storage.write(
+      key: _accountStorageKey(accountId, 'name'),
+      value: name.trim().isEmpty
+          ? 'Cuenta ${accountIds.indexOf(accountId) + 1}'
+          : name.trim(),
+    );
+    notifyListeners();
+  }
+
   bool get hasApi => (_currentUser?.api != null) ? true : false;
   FireflyIii get api {
     if (_currentUser?.api == null) {
@@ -412,17 +467,40 @@ class FireflyService with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<AuthCredentials> readStoredCredentials() async {
+  Future<AuthCredentials> readStoredCredentials({
+    String accountId = 'account_1',
+  }) async {
+    String? host = await storage.read(
+      key: _accountStorageKey(accountId, 'api_host'),
+    );
+    String? apiKey = await storage.read(
+      key: _accountStorageKey(accountId, 'api_key'),
+    );
+    String? headers = await storage.read(
+      key: _accountStorageKey(accountId, 'api_headers'),
+    );
+
+    // One-time migration from the original single-account storage layout.
+    if (accountId == 'account_1' && host == null && apiKey == null) {
+      host = await storage.read(key: 'api_host');
+      apiKey = await storage.read(key: 'api_key');
+      headers = await storage.read(key: 'api_headers');
+    }
     return AuthCredentials(
-      host: await storage.read(key: 'api_host'),
-      apiKey: await storage.read(key: 'api_key'),
-      customHeadersRaw: await storage.read(key: 'api_headers'),
+      host: host,
+      apiKey: apiKey,
+      customHeadersRaw: headers,
     );
   }
 
-  Future<bool> signInFromStorage() async {
+  Future<bool> signInFromStorage({String? accountId}) async {
     _storageSignInException = null;
-    final AuthCredentials storedCredentials = await readStoredCredentials();
+    final String selectedAccountId = accountId ??
+        await storage.read(key: _activeAccountStorageKey) ??
+        'account_1';
+    if (!accountIds.contains(selectedAccountId)) return false;
+    final AuthCredentials storedCredentials =
+        await readStoredCredentials(accountId: selectedAccountId);
     final String? apiHost = storedCredentials.host;
     final String? apiKey = storedCredentials.apiKey;
     final String? customHeadersRaw = storedCredentials.customHeadersRaw;
@@ -437,7 +515,12 @@ class FireflyService with ChangeNotifier {
     }
 
     try {
-      await signIn(apiHost, apiKey, customHeadersRaw: customHeadersRaw);
+      await signIn(
+        apiHost,
+        apiKey,
+        customHeadersRaw: customHeadersRaw,
+        accountId: selectedAccountId,
+      );
       return true;
     } catch (e) {
       if (_isNetworkUnavailable(e)) {
@@ -446,6 +529,7 @@ class FireflyService with ChangeNotifier {
             apiHost,
             apiKey,
             customHeadersRaw: customHeadersRaw,
+            accountId: selectedAccountId,
           );
           if (restored) {
             log.info("Restored the last session from local offline data");
@@ -491,9 +575,10 @@ class FireflyService with ChangeNotifier {
     String host,
     String apiKey, {
     String? customHeadersRaw,
+    String accountId = 'account_1',
   }) async {
     final String? encoded = await storage.read(
-      key: 'offline_session_metadata_v1',
+      key: _accountStorageKey(accountId, 'offline_session_metadata'),
     );
     if (encoded == null) return false;
 
@@ -521,6 +606,7 @@ class FireflyService with ChangeNotifier {
     final String? version = metadata['apiVersion'] as String?;
     if (timezone == null || version == null) return false;
 
+    _currentAccountId = accountId;
     _currentUser = localUser;
     defaultCurrency = CurrencyRead.fromJson(
       Map<String, dynamic>.from(currencyValue),
@@ -539,7 +625,7 @@ class FireflyService with ChangeNotifier {
     _storageSignInException = null;
 
     final Map<String, dynamic>? syncState = await offlineTransactionStore
-        .readSyncState();
+        .readSyncState(scope: scope);
     _transactionSyncComplete =
         syncState?['complete'] == true && syncState?['scope'] == scope;
     _syncedTransactionCount = _transactionSyncComplete
@@ -567,7 +653,7 @@ class FireflyService with ChangeNotifier {
 
     try {
       final Map<String, dynamic>? existing = await offlineTransactionStore
-          .readSyncState();
+          .readSyncState(scope: syncScope);
       final bool hasCompleteSnapshot =
           existing?['complete'] == true && existing?['scope'] == syncScope;
       _transactionSyncComplete = hasCompleteSnapshot;
@@ -583,7 +669,7 @@ class FireflyService with ChangeNotifier {
         return;
       }
 
-      await offlineTransactionStore.beginSync();
+      await offlineTransactionStore.beginSync(scope: syncScope);
       int page = 1;
       int totalPages = 1;
       int count = 0;
@@ -606,7 +692,11 @@ class FireflyService with ChangeNotifier {
           );
         }
         final List<TransactionRead> transactions = response.body!.data;
-        await offlineTransactionStore.savePage(page, transactions);
+        await offlineTransactionStore.savePage(
+          page,
+          transactions,
+          scope: syncScope,
+        );
         count += transactions.length;
 
         final Meta$Pagination? pagination = response.body!.meta.pagination;
@@ -640,11 +730,38 @@ class FireflyService with ChangeNotifier {
       _syncedTransactionCount = count;
       log.info("Offline transaction history saved: $count transactions");
     } catch (error, stackTrace) {
-      await offlineTransactionStore.abortSync();
+      await offlineTransactionStore.abortSync(scope: syncScope);
       _transactionSyncError = error.toString();
       log.warning("Full transaction history sync failed", error, stackTrace);
     } finally {
       _syncingTransactions = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> switchAccount(String accountId) async {
+    if (!accountIds.contains(accountId)) {
+      throw ArgumentError.value(accountId, 'accountId');
+    }
+    if (accountId == _currentAccountId) return;
+
+    _currentUser = null;
+    _signedIn = false;
+    _isOfflineSession = false;
+    _offlineScope = null;
+    _transStock = null;
+    _syncingTransactions = false;
+    _transactionSyncComplete = false;
+    _syncedTransactionCount = 0;
+    _lastTransactionSync = null;
+    _transactionSyncError = null;
+    _storageSignInException = null;
+    OfflineCacheClient.resetCacheUsage();
+    await OfflineCacheClient.clearCache();
+
+    final bool restored = await signInFromStorage(accountId: accountId);
+    if (!restored) {
+      _currentAccountId = accountId;
       notifyListeners();
     }
   }
@@ -660,7 +777,22 @@ class FireflyService with ChangeNotifier {
     _syncedTransactionCount = 0;
     _lastTransactionSync = null;
     _storageSignInException = null;
-    await storage.deleteAll();
+    for (final String accountId in accountIds) {
+      for (final String field in <String>[
+        'api_host',
+        'api_key',
+        'api_headers',
+        'offline_session_metadata',
+        'name',
+      ]) {
+        await storage.delete(key: _accountStorageKey(accountId, field));
+      }
+    }
+    await storage.delete(key: _activeAccountStorageKey);
+    await storage.delete(key: 'api_host');
+    await storage.delete(key: 'api_key');
+    await storage.delete(key: 'api_headers');
+    await storage.delete(key: 'offline_session_metadata_v1');
     await offlineTransactionStore.clear();
     OfflineCacheClient.resetCacheUsage();
     await OfflineCacheClient.clearCache();
@@ -745,6 +877,7 @@ class FireflyService with ChangeNotifier {
       client.close();
     }
 
+    _currentAccountId = accountId;
     _currentUser = nextUser;
     defaultCurrency = nextDefaultCurrency;
     _apiVersion = nextApiVersion;
@@ -768,18 +901,25 @@ class FireflyService with ChangeNotifier {
     log.finest(() => "notify FireflyService->signIn");
     notifyListeners();
 
-    await storage.write(key: 'api_host', value: host);
-    await storage.write(key: 'api_key', value: apiKey);
+    await storage.write(
+      key: _accountStorageKey(accountId, 'api_host'),
+      value: host,
+    );
+    await storage.write(
+      key: _accountStorageKey(accountId, 'api_key'),
+      value: apiKey,
+    );
     if (customHeaders.isNotEmpty) {
       await storage.write(
-        key: 'api_headers',
+        key: _accountStorageKey(accountId, 'api_headers'),
         value: encodeCustomHeaders(customHeaders),
       );
     } else {
-      await storage.delete(key: 'api_headers');
+      await storage.delete(key: _accountStorageKey(accountId, 'api_headers'));
     }
+    await storage.write(key: _activeAccountStorageKey, value: accountId);
     await storage.write(
-      key: 'offline_session_metadata_v1',
+      key: _accountStorageKey(accountId, 'offline_session_metadata'),
       value: jsonEncode(<String, dynamic>{
         'host': host,
         'scope': offlineScope,
