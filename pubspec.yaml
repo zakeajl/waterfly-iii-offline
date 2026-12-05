@@ -1,8 +1,8 @@
 name: waterflyiii
-description: Waterfly III, a mobile client for Firefly III
+description: Waterfly III Duo, an independent Firefly III client with two profiles
 publish_to: 'none'
 
-version: 2.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
