@@ -10,8 +10,15 @@ import 'package:waterflyiii/widgets/logo.dart';
 final Logger log = Logger("Pages.Splash");
 
 class SplashPage extends StatefulWidget {
-  const SplashPage({super.key, this.host, this.apiKey, this.customHeadersRaw});
+  const SplashPage({
+    super.key,
+    this.host,
+    this.apiKey,
+    this.customHeadersRaw,
+    this.accountId = 'account_1',
+  });
 
+  final String accountId;
   final String? host;
   final String? apiKey;
   final String? customHeadersRaw;
@@ -33,7 +40,9 @@ class _SplashPageState extends State<SplashPage> {
     try {
       if (host == null || apiKey == null) {
         log.finer(() => "SplashPage->_login() from storage");
-        success = await context.read<FireflyService>().signInFromStorage();
+        success = await context.read<FireflyService>().signInFromStorage(
+          accountId: widget.accountId,
+        );
       } else {
         log.finer(
           () =>
@@ -44,6 +53,7 @@ class _SplashPageState extends State<SplashPage> {
           host,
           apiKey,
           customHeadersRaw: widget.customHeadersRaw,
+          accountId: widget.accountId,
         );
       }
     } catch (e, stackTrace) {
