@@ -15,6 +15,7 @@ import 'package:waterflyiii/auth.dart';
 import 'package:waterflyiii/extensions.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/notificationlistener.dart';
+import 'package:waterflyiii/pages/login.dart';
 import 'package:waterflyiii/pages/settings/connection.dart';
 import 'package:waterflyiii/pages/settings/debug.dart';
 import 'package:waterflyiii/pages/settings/notifications.dart';
@@ -150,6 +151,24 @@ class SettingsPageState extends State<SettingsPage>
               }
             }
             settings.lock = value;
+          },
+        ),
+        const Divider(),
+        // Independent Firefly III profiles
+        Consumer<FireflyService>(
+          builder: (BuildContext context, FireflyService firefly, _) {
+            return ListTile(
+              title: const Text('Firefly accounts'),
+              subtitle: Text('Active: ${firefly.currentAccountId == 'account_1' ? 'Cuenta 1' : 'Cuenta 2'}'),
+              leading: const CircleAvatar(child: Icon(Icons.switch_account)),
+              onTap: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (BuildContext dialogContext) =>
+                      AccountProfilesDialog(parentContext: context),
+                );
+              },
+            );
           },
         ),
         const Divider(),
@@ -450,6 +469,165 @@ class ThemeDialog extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+
+class AccountProfilesDialog extends StatefulWidget {
+  const AccountProfilesDialog({super.key, required this.parentContext});
+
+  final BuildContext parentContext;
+
+  @override
+  State<AccountProfilesDialog> createState() => _AccountProfilesDialogState();
+}
+
+class _AccountProfilesDialogState extends State<AccountProfilesDialog> {
+  List<FireflyAccountProfile> _profiles = <FireflyAccountProfile>[];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfiles();
+  }
+
+  Future<void> _loadProfiles() async {
+    final List<FireflyAccountProfile> profiles =
+        await widget.parentContext.read<FireflyService>().getAccountProfiles();
+    if (!mounted) return;
+    setState(() {
+      _profiles = profiles;
+      _loading = false;
+    });
+  }
+
+  Future<void> _openLogin(String accountId) async {
+    Navigator.of(context).pop();
+    await Navigator.of(widget.parentContext).push(
+      MaterialPageRoute<Widget>(
+        builder: (BuildContext context) => LoginPage(accountId: accountId),
+      ),
+    );
+  }
+
+  Future<void> _activate(FireflyAccountProfile profile) async {
+    Navigator.of(context).pop();
+    final FireflyService firefly =
+        widget.parentContext.read<FireflyService>();
+    if (profile.configured) {
+      await firefly.switchAccount(profile.id);
+      if (firefly.signedIn) return;
+    }
+    await Navigator.of(widget.parentContext).push(
+      MaterialPageRoute<Widget>(
+        builder: (BuildContext context) =>
+            LoginPage(accountId: profile.id),
+      ),
+    );
+  }
+
+  Future<void> _rename(FireflyAccountProfile profile) async {
+    final TextEditingController controller =
+        TextEditingController(text: profile.name);
+    final String? name = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Rename account'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Account name'),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null) return;
+    await widget.parentContext.read<FireflyService>().renameAccount(
+      profile.id,
+      name,
+    );
+    await _loadProfiles();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FireflyService firefly = widget.parentContext.read<FireflyService>();
+    return AlertDialog(
+      title: const Text('Firefly III accounts'),
+      content: _loading
+          ? const SizedBox(
+              width: 280,
+              height: 100,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          : SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final FireflyAccountProfile profile in _profiles)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        child: Icon(
+                          firefly.currentAccountId == profile.id
+                              ? Icons.check
+                              : Icons.account_balance_wallet_outlined,
+                        ),
+                      ),
+                      title: Text(profile.name),
+                      subtitle: Text(
+                        profile.configured
+                            ? profile.host!
+                            : 'Not configured yet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Rename',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _rename(profile),
+                      ),
+                      onTap: () => _activate(profile),
+                    ),
+                  const Divider(),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.add),
+                    ),
+                    title: Text(
+                      _profiles.length > 1 && _profiles[1].configured
+                          ? 'Reconfigure second account'
+                          : 'Configure second account',
+                    ),
+                    subtitle: const Text(
+                      'Use another Firefly III server or user',
+                    ),
+                    onTap: () => _openLogin('account_2'),
+                  ),
+                ],
+              ),
+            ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
         ),
       ],
     );
