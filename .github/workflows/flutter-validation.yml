@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/offline-read-cache
+      - feature/independent-dual-account-app
   pull_request:
     branches:
       - master
