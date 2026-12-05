@@ -193,7 +193,6 @@ class _SankeyPageState extends State<SankeyPage> {
       firstDate: DateTime(2000, 1, 1),
       lastDate: DateTime(2100, 12, 31),
       initialEntryMode: DatePickerEntryMode.calendar,
-      useRootNavigator: true,
       helpText: label,
       fieldLabelText: label,
       cancelText: 'Cancel',
