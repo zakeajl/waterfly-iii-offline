@@ -210,7 +210,7 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
                   Padding(
                     padding: const .symmetric(horizontal: 28, vertical: 16),
                     child: Text(
-                      'Waterfly III',
+                      'Waterfly III Duo',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
