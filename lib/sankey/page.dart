@@ -1194,7 +1194,7 @@ class _SankeyPageState extends State<SankeyPage> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'REDESIGN 1.3.7',
+                      'REDESIGN 1.3.8',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: colors.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
