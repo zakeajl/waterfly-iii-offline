@@ -733,11 +733,25 @@ class _SankeyPageState extends State<SankeyPage> {
     FireflyService firefly,
     String kind,
   ) async {
+    final String accountId = firefly.currentAccountId;
+    final int sessionGeneration = firefly.sessionGeneration;
+    final String? offlineScope = firefly.offlineScope;
+    final bool offlineOnly = firefly.isOfflineSession || !firefly.hasApi;
+    final FireflyIii? api = firefly.hasApi ? firefly.api : null;
+
+    void ensureSameAccount() {
+      if (firefly.currentAccountId != accountId ||
+          firefly.sessionGeneration != sessionGeneration) {
+        throw StateError('The active Firefly III account changed.');
+      }
+    }
+
     if (kind == 'incomeCategories' ||
         kind == 'expenseCategories' ||
         kind == 'tags') {
       final List<TransactionRead> transactions =
           await _loadTransactionsForGeneration(firefly);
+      ensureSameAccount();
       final Set<String> values = <String>{};
       for (final TransactionRead transaction in transactions) {
         for (final TransactionSplit split
@@ -765,14 +779,15 @@ class _SankeyPageState extends State<SankeyPage> {
     // available exclusion choices from the complete encrypted transaction
     // snapshot instead. This is the same source used by offline Sankey
     // generation, so the selector remains useful without a network connection.
-    if (firefly.isOfflineSession || !firefly.hasApi) {
-      final String? scope = firefly.offlineScope;
+    if (offlineOnly) {
+      final String? scope = offlineScope;
       if (scope == null) {
         throw StateError('No offline account is available for this session.');
       }
       final List<TransactionRead> transactions = await firefly
           .offlineTransactionStore
           .loadAllTransactions(scope: scope);
+      ensureSameAccount();
       if (transactions.isEmpty) {
         throw StateError(
           'No saved transaction history is available. Reconnect to Firefly III '
@@ -811,10 +826,11 @@ class _SankeyPageState extends State<SankeyPage> {
     final Set<String> names = <String>{};
     int page = 1;
     while (true) {
+      ensureSameAccount();
       List<String> batch;
       switch (kind) {
         case 'accounts':
-          final response = await firefly.api.v1AccountsGet(
+          final response = await api!.v1AccountsGet(
             page: page,
             limit: pageSize,
           );
@@ -829,7 +845,7 @@ class _SankeyPageState extends State<SankeyPage> {
               .toList();
           break;
         case 'categories':
-          final response = await firefly.api.v1CategoriesGet(
+          final response = await api!.v1CategoriesGet(
             page: page,
             limit: pageSize,
           );
@@ -844,7 +860,7 @@ class _SankeyPageState extends State<SankeyPage> {
               .toList();
           break;
         case 'budgets':
-          final response = await firefly.api.v1BudgetsGet(
+          final response = await api!.v1BudgetsGet(
             page: page,
             limit: pageSize,
           );
@@ -861,6 +877,7 @@ class _SankeyPageState extends State<SankeyPage> {
         default:
           throw ArgumentError('Unknown exclusion type: $kind');
       }
+      ensureSameAccount();
       names.addAll(batch);
       if (batch.length < pageSize) break;
       page++;
@@ -891,6 +908,12 @@ class _SankeyPageState extends State<SankeyPage> {
     }
 
     final FireflyService firefly = context.read<FireflyService>();
+    final String accountId = firefly.currentAccountId;
+    final int sessionGeneration = firefly.sessionGeneration;
+    bool sameSession() =>
+        mounted &&
+        firefly.currentAccountId == accountId &&
+        firefly.sessionGeneration == sessionGeneration;
     setState(() {
       _loadingFilters = true;
       _status =
@@ -901,6 +924,7 @@ class _SankeyPageState extends State<SankeyPage> {
 
     try {
       final List<String> sorted = await _loadExclusionNames(firefly, kind);
+      if (!sameSession()) return;
       if (sorted.isEmpty) {
         throw StateError('No $label are available for the selected data.');
       }
@@ -912,14 +936,14 @@ class _SankeyPageState extends State<SankeyPage> {
         _status = null;
       });
     } catch (error) {
-      if (mounted) {
+      if (sameSession()) {
         setState(() {
           _error = error.toString();
           _status = null;
         });
       }
     } finally {
-      if (mounted) {
+      if (sameSession()) {
         setState(() {
           _loadingFilters = false;
           if (_error == null) _status = null;
