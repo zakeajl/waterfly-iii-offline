@@ -225,8 +225,12 @@ class APIRequestInterceptor implements Interceptor {
   }
 }
 
-String _createOfflineScope(String host, String apiKey) {
-  return sha256.convert(utf8.encode('$host\n$apiKey')).toString();
+String _createOfflineScope(
+  String host,
+  String apiKey, {
+  String accountId = 'account_1',
+}) {
+  return sha256.convert(utf8.encode('$accountId\n$host\n$apiKey')).toString();
 }
 
 class AuthUser {
@@ -585,7 +589,11 @@ class FireflyService with ChangeNotifier {
     final Map<String, dynamic> metadata =
         jsonDecode(encoded) as Map<String, dynamic>;
     final String normalizedHost = host.strip().rightStrip('/');
-    final String scope = _createOfflineScope(normalizedHost, apiKey.strip());
+    final String scope = _createOfflineScope(
+      normalizedHost,
+      apiKey.strip(),
+      accountId: accountId,
+    );
     if (metadata['host'] != normalizedHost || metadata['scope'] != scope) {
       return false;
     }
@@ -818,7 +826,11 @@ class FireflyService with ChangeNotifier {
 
     _lastTriedHost = host;
     OfflineCacheClient.resetCacheUsage();
-    final String offlineScope = _createOfflineScope(host, apiKey);
+    final String offlineScope = _createOfflineScope(
+      host,
+      apiKey,
+      accountId: accountId,
+    );
     final Map<String, String> customHeaders = parseCustomHeaders(
       customHeadersRaw ?? "",
     );
