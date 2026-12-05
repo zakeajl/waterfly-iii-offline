@@ -1,6 +1,7 @@
 name: Flutter validation and APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/offline-read-cache
