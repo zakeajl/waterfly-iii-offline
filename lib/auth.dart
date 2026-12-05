@@ -607,6 +607,7 @@ class FireflyService with ChangeNotifier {
     if (timezone == null || version == null) return false;
 
     _currentAccountId = accountId;
+    await storage.write(key: _activeAccountStorageKey, value: accountId);
     _currentUser = localUser;
     defaultCurrency = CurrencyRead.fromJson(
       Map<String, dynamic>.from(currencyValue),
