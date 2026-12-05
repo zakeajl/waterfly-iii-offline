@@ -200,7 +200,7 @@ class _WaterflyAppState extends State<WaterflyApp> {
         () =>
             "_getHome: showing splash (startup: $_startup, settings: ${settings.loaded})",
       );
-      return const SplashPage();
+      return SplashPage(accountId: firefly.currentAccountId);
     }
 
     // 2. Show LockPage if security is enabled and user isn't authenticated
@@ -215,12 +215,12 @@ class _WaterflyAppState extends State<WaterflyApp> {
     // 3. Handle Login/Errors
     if (firefly.storageSignInException != null) {
       log.finest(() => "_getHome: showing splash (storageSignInException)");
-      return const SplashPage();
+      return SplashPage(accountId: firefly.currentAccountId);
     }
 
     if (!firefly.signedIn) {
       log.finest(() => "_getHome: showing login");
-      return const LoginPage();
+      return LoginPage(accountId: firefly.currentAccountId);
     }
 
     // 4. Handle Deep Links
