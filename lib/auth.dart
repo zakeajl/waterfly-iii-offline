@@ -757,7 +757,6 @@ class FireflyService with ChangeNotifier {
     _transactionSyncError = null;
     _storageSignInException = null;
     OfflineCacheClient.resetCacheUsage();
-    await OfflineCacheClient.clearCache();
 
     final bool restored = await signInFromStorage(accountId: accountId);
     if (!restored) {
@@ -807,7 +806,11 @@ class FireflyService with ChangeNotifier {
     String host,
     String apiKey, {
     String? customHeadersRaw,
+    String accountId = 'account_1',
   }) async {
+    if (!accountIds.contains(accountId)) {
+      throw ArgumentError.value(accountId, 'accountId');
+    }
     log.config("FireflyService->signIn($host)");
     host = host.strip().rightStrip('/');
     apiKey = apiKey.strip();
