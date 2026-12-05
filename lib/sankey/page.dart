@@ -141,9 +141,7 @@ class _SankeyPageState extends State<SankeyPage> {
     _endDate = end;
   }
 
-  // Date editing is deliberately launched in a bounded dialog, not inline.
-  // Keep the main Sankey layout free of inline editable form fields.
-  // Version 1.3.7: keep date controls as explicit tappable buttons.
+  // The date control opens a compact, in-page calendar built from buttons.
   Widget _dateInput(String label, TextEditingController controller) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final DateTime current = identical(controller, _startDateInput)
@@ -790,7 +788,7 @@ class _SankeyPageState extends State<SankeyPage> {
     setState(() {
       _loadingFilters = true;
       _status =
-          'Loading $label from \${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
+          'Loading $label from ${firefly.isOfflineSession ? 'saved transactions' : 'Firefly III'}…';
       _error = null;
       _expandedFilterKind = null;
     });
@@ -878,12 +876,17 @@ class _SankeyPageState extends State<SankeyPage> {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+            ),
             Row(
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    '\${_selectedFilterNames.length} selected',
+                    '${_selectedFilterNames.length} selected',
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ),
