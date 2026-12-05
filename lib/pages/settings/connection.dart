@@ -19,6 +19,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
       TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
+  late String _accountId;
   bool _loading = true;
   bool _saving = false;
   bool _showCustomHeadersField = false;
@@ -28,6 +29,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
   void initState() {
     super.initState();
 
+    _accountId = context.read<FireflyService>().currentAccountId;
     _loadCredentials();
   }
 
@@ -50,7 +52,9 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
 
   Future<void> _loadCredentials() async {
     final FireflyService ff = context.read<FireflyService>();
-    final AuthCredentials creds = await ff.readStoredCredentials();
+    final AuthCredentials creds = await ff.readStoredCredentials(
+      accountId: _accountId,
+    );
 
     if (!mounted) {
       return;
@@ -109,6 +113,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
         _hostTextController.text,
         _keyTextController.text,
         customHeadersRaw: _customHeadersTextController.text,
+        accountId: _accountId,
       );
       if (!mounted) {
         return;
