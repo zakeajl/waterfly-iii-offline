@@ -702,11 +702,8 @@ class FireflyService with ChangeNotifier {
         if (syncGeneration != _sessionGeneration) {
           throw StateError('Account changed during offline history sync');
         }
-        final Response<TransactionArray> response = await syncApi.v1TransactionsGet(
-          page: page,
-          limit: pageSize,
-          type: .all,
-        );
+        final Response<TransactionArray> response = await syncApi
+            .v1TransactionsGet(page: page, limit: pageSize, type: .all);
         if (syncGeneration != _sessionGeneration) {
           throw StateError('Account changed during offline history sync');
         }
