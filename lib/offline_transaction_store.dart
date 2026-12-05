@@ -233,8 +233,15 @@ class OfflineTransactionStore {
       } catch (_) {}
       _rootFutures.clear();
       _keyFutures.clear();
-      await _secureStorage.delete(key: _encryptionKeyName);
-      await _secureStorage.delete(key: _syncStateKey);
+      final Map<String, String> storedSecrets = await _secureStorage.readAll();
+      for (final String key in storedSecrets.keys) {
+        if (key.startsWith('${_encryptionKeyName}_') ||
+            key.startsWith('${_syncStateKey}_') ||
+            key == _encryptionKeyName ||
+            key == _syncStateKey) {
+          await _secureStorage.delete(key: key);
+        }
+      }
       return;
     }
     _rootFutures.remove(scope);
