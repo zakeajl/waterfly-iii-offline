@@ -303,9 +303,17 @@ class _SankeyPageState extends State<SankeyPage> {
                           if (isStart) {
                             _startDate = date;
                             _startDateInput.text = _date(date);
+                            if (_endDate.isBefore(date)) {
+                              _endDate = date;
+                              _endDateInput.text = _date(date);
+                            }
                           } else {
                             _endDate = date;
                             _endDateInput.text = _date(date);
+                            if (date.isBefore(_startDate)) {
+                              _startDate = date;
+                              _startDateInput.text = _date(date);
+                            }
                           }
                           _editingDateField = null;
                           _generatedFlowText = null;
@@ -952,63 +960,6 @@ class _SankeyPageState extends State<SankeyPage> {
     );
   }
 
-  Widget _optionField(
-    String label,
-    TextEditingController controller, {
-    String hint = 'Comma-separated values',
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        height: 58,
-        child: TextField(
-          controller: controller,
-          minLines: 1,
-          maxLines: 1,
-          expands: false,
-          scrollPadding: const EdgeInsets.only(bottom: 140),
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: hint,
-            border: const OutlineInputBorder(),
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _amountField(String label, TextEditingController controller) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        height: 58,
-        child: TextField(
-          controller: controller,
-          minLines: 1,
-          maxLines: 1,
-          expands: false,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          scrollPadding: const EdgeInsets.only(bottom: 140),
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: '0',
-            border: const OutlineInputBorder(),
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   void _showOptions() {
     setState(() => _showOptionsInline = !_showOptionsInline);
   }
@@ -1123,17 +1074,6 @@ class _SankeyPageState extends State<SankeyPage> {
             modeSelector('Tags', _tagsIncludeMode,
                 (bool value) => _tagsIncludeMode = value),
             _filterChoiceButton('Choose tags', 'tags', tags),
-            const Divider(height: 24),
-            Text('Advanced settings',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 10),
-            _amountField('Minimum transaction amount', _minTransaction),
-            _amountField('Minimum account total (needs accounts)', _minAccount),
-            _amountField(
-                'Group accounts below amount (needs accounts)', _groupAccounts),
-            _amountField('Group categories below amount', _groupCategories),
-            _optionField('SankeyMATIC base URL', _sankeyMaticUrl,
-                hint: 'https://sankeymatic.com'),
           ],
         ),
       ),
