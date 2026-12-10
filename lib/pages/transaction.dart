@@ -58,6 +58,7 @@ class _TransactionPageState extends State<TransactionPage>
   late final TransactionState _tx;
 
   bool _txTypeChipExtended = false;
+  bool _cloneToOtherAccount = false;
   late TransactionTypeProperty _lastTXType;
   late TimeZoneHandler _tzHandler;
 
@@ -367,6 +368,38 @@ class _TransactionPageState extends State<TransactionPage>
     log.finer(() => "remaining split #: ${_tx.splits.length}");
   }
 
+  Future<void> _cloneExistingToOtherAccount() async {
+    final TransactionRead? transaction = widget.transaction;
+    if (transaction == null || _savingInProgress) return;
+    final bool confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Clonar movimiento'),
+        content: const Text('Se creará una copia independiente, con el mismo importe, en el otro servidor de Firefly III. ¿Continuar?'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Clonar')),
+        ],
+      ),
+    ) ?? false;
+    if (!confirmed || !mounted) return;
+    setState(() => _savingInProgress = true);
+    try {
+      final TransactionState copy = TransactionState.fromExisting(transaction, _tzHandler);
+      try {
+        await context.read<FireflyService>().cloneTransactionToOtherAccount(copy.toStore());
+      } finally {
+        copy.dispose();
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Movimiento clonado en la otra cuenta.'), behavior: .floating));
+    } catch (error, stackTrace) {
+      log.severe('Failed to clone transaction to other account', error, stackTrace);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo clonar: $error'), behavior: .floating));
+    } finally {
+      if (mounted) setState(() => _savingInProgress = false);
+    }
+  }
+
   Future<void> updateAttachmentCount() async {
     log.finest(() => "updateAttachmentCount()");
 
@@ -388,6 +421,7 @@ class _TransactionPageState extends State<TransactionPage>
 
     final List<Widget> actions = <Widget>[
       if (!_tx.newTX) ...<Widget>[
+        IconButton(tooltip: 'Clonar en la otra cuenta', onPressed: _savingInProgress ? null : _cloneExistingToOtherAccount, icon: const Icon(Icons.copy)),
         TransactionDeleteButton(transactionId: widget.transaction?.id),
         const SizedBox(width: 8),
       ],
