@@ -801,7 +801,7 @@ class FireflyService with ChangeNotifier {
     final AuthUser targetUser = await AuthUser.create(
       credentials.host!,
       credentials.apiKey!,
-      customHeaders: parseCustomHeaders(credentials.customHeader ?? ''),
+      customHeaders: parseCustomHeaders(credentials.customHeadersRaw ?? ''),
     );
     final Response<TransactionSingle> response = await targetUser.api
         .v1TransactionsPost(body: transaction);
