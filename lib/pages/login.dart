@@ -27,7 +27,9 @@ class UriScheme {
 }
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.accountId = 'account_1'});
+
+  final String accountId;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -96,7 +98,9 @@ class _LoginPageState extends State<LoginPage> {
                   Padding(
                     padding: const .fromLTRB(0, 20, 0, 20),
                     child: Text(
-                      S.of(context).loginWelcome,
+                      widget.accountId == 'account_2'
+                          ? 'Configure Cuenta 2'
+                          : S.of(context).loginWelcome,
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                   ),
@@ -339,6 +343,7 @@ class _LoginPageState extends State<LoginPage> {
                             context,
                             MaterialPageRoute<Widget>(
                               builder: (BuildContext context) => SplashPage(
+                                accountId: widget.accountId,
                                 host: _hostTextController.text,
                                 apiKey: _keyTextController.text,
                                 customHeadersRaw:

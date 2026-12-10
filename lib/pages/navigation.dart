@@ -1,4 +1,3 @@
-import 'package:animations/animations.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +10,7 @@ import 'package:waterflyiii/pages/bills.dart';
 import 'package:waterflyiii/pages/categories.dart';
 import 'package:waterflyiii/pages/home.dart';
 import 'package:waterflyiii/pages/settings.dart';
+import 'package:waterflyiii/sankey/page.dart';
 
 final Logger log = Logger("Pages.Navigation");
 
@@ -93,11 +93,23 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
 
   late TabController _tabController;
   int screenIndex = 0;
+  int _sessionGeneration = -1;
   late List<NavDestination> navDestinations;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
+    final int sessionGeneration = context
+        .watch<FireflyService>()
+        .sessionGeneration;
+    if (_sessionGeneration != -1) {
+      _tabController.dispose();
+      if (_sessionGeneration != sessionGeneration) {
+        screenIndex = 0;
+      }
+    }
+    _sessionGeneration = sessionGeneration;
 
     navDestinations = <NavDestination>[
       NavDestination(
@@ -123,6 +135,12 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
         const BillsPage(),
         const Icon(Icons.receipt_outlined),
         const Icon(Icons.receipt),
+      ),
+      const NavDestination(
+        'Sankey',
+        SankeyPage(),
+        Icon(Icons.account_tree_outlined),
+        Icon(Icons.account_tree),
       ),
       NavDestination(
         S.of(context).generalSettings,
@@ -170,15 +188,31 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final int sessionGeneration = context
+        .watch<FireflyService>()
+        .sessionGeneration;
     final NavDestination currentPage = navDestinations[screenIndex];
     log.finest(() => "nav build(page: $screenIndex)");
 
     return ChangeNotifierProvider<NavPageElements>(
+      key: ValueKey<int>(sessionGeneration),
       create: (_) => NavPageElements(Text(navDestinations[0].label)),
       builder: (BuildContext context, _) => Scaffold(
         appBar: AppBar(
           title: context.select((NavPageElements n) => n.appBarTitle),
-          actions: context.select((NavPageElements n) => n.appBarActions),
+          actions: <Widget>[
+            if (context.watch<FireflyService>().isOfflineSession)
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Chip(
+                  avatar: Icon(Icons.cloud_off, size: 16),
+                  label: Text('OFFLINE · READ ONLY'),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ...(context.select((NavPageElements n) => n.appBarActions) ??
+                <Widget>[]),
+          ],
         ),
         drawer: context.watch<LayoutProvider>().currentSize >= .medium
             ? null
@@ -192,7 +226,7 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
                   Padding(
                     padding: const .symmetric(horizontal: 28, vertical: 16),
                     child: Text(
-                      'Waterfly III',
+                      'Waterfly III Duo',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
@@ -283,27 +317,19 @@ class NavPageState extends State<NavPage> with TickerProviderStateMixin {
                   ),
                 ),
               ),
+            // Render only the selected destination. Keeping the previous
+            // destination alive during a fade transition can leave its old
+            // Sankey chart canvas visible on Android after switching pages.
             Expanded(
-              child: PageTransitionSwitcher(
-                duration: animDurationStandard,
-                transitionBuilder:
-                    (
-                      Widget child,
-                      Animation<double> primary,
-                      Animation<double> secondary,
-                    ) => FadeThroughTransition(
-                      animation: primary,
-                      secondaryAnimation: secondary,
-                      child: child,
-                    ),
-                child: Column(
-                  key: ValueKey<String>(currentPage.label),
-                  children: <Widget>[
-                    context.select((NavPageElements n) => n.appBarBottom) ??
-                        const SizedBox.shrink(),
-                    Expanded(child: currentPage.pageHandler),
-                  ],
+              child: Column(
+                key: ValueKey<String>(
+                  '${currentPage.label}:$sessionGeneration',
                 ),
+                children: <Widget>[
+                  context.select((NavPageElements n) => n.appBarBottom) ??
+                      const SizedBox.shrink(),
+                  Expanded(child: currentPage.pageHandler),
+                ],
               ),
             ),
           ],

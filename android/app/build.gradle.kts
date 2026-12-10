@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.dreautall.waterflyiii"
+        applicationId = "com.dreautall.waterflyiii.dual"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 28
@@ -61,6 +61,9 @@ android {
         release {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                // CI/sideload builds: sign with the standard debug key so Android can install the APK.
+                signingConfig = signingConfigs.getByName("debug")
             }
 
             isMinifyEnabled = true

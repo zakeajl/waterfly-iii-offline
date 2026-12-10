@@ -58,6 +58,7 @@ class _TransactionPageState extends State<TransactionPage>
   late final TransactionState _tx;
 
   bool _txTypeChipExtended = false;
+  bool _cloneToOtherAccount = false;
   late TransactionTypeProperty _lastTXType;
   late TimeZoneHandler _tzHandler;
 
@@ -367,6 +368,39 @@ class _TransactionPageState extends State<TransactionPage>
     log.finer(() => "remaining split #: ${_tx.splits.length}");
   }
 
+  Future<void> _cloneExistingToOtherAccount() async {
+    final TransactionRead? transaction = widget.transaction;
+    if (transaction == null || _savingInProgress) return;
+    final bool confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Clonar movimiento'),
+        content: const Text('Se creará una copia independiente, con el mismo importe, en el otro servidor de Firefly III. ¿Continuar?'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Clonar')),
+        ],
+      ),
+    ) ?? false;
+    if (!confirmed || !mounted) return;
+    setState(() => _savingInProgress = true);
+    try {
+      final TransactionState copy = TransactionState.fromExisting(transaction, _tzHandler, clone: true);
+      copy.date = _tzHandler.sTime(transaction.attributes.transactions.first.date).toLocal();
+      try {
+        await context.read<FireflyService>().cloneTransactionToOtherAccount(copy.toStore());
+      } finally {
+        copy.dispose();
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Movimiento clonado en la otra cuenta.'), behavior: .floating));
+    } catch (error, stackTrace) {
+      log.severe('Failed to clone transaction to other account', error, stackTrace);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo clonar: $error'), behavior: .floating));
+    } finally {
+      if (mounted) setState(() => _savingInProgress = false);
+    }
+  }
+
   Future<void> updateAttachmentCount() async {
     log.finest(() => "updateAttachmentCount()");
 
@@ -388,6 +422,7 @@ class _TransactionPageState extends State<TransactionPage>
 
     final List<Widget> actions = <Widget>[
       if (!_tx.newTX) ...<Widget>[
+        IconButton(tooltip: 'Clonar en la otra cuenta', onPressed: _savingInProgress ? null : _cloneExistingToOtherAccount, icon: const Icon(Icons.copy)),
         TransactionDeleteButton(transactionId: widget.transaction?.id),
         const SizedBox(width: 8),
       ],
@@ -457,6 +492,22 @@ class _TransactionPageState extends State<TransactionPage>
 
                 // Update stock
                 await stock!.setTransaction(newTX);
+
+                // Create an independent copy on the other Firefly III server.
+                if (_cloneToOtherAccount && _tx.newTX) {
+                  try {
+                    await context.read<FireflyService>().cloneTransactionToOtherAccount(_tx.toStore());
+                  } catch (cloneError, cloneStack) {
+                    log.severe('Original transaction saved, but cross-account copy failed', cloneError, cloneStack);
+                    msg.showSnackBar(
+                      SnackBar(
+                        content: Text('El movimiento se guardó aquí, pero no se pudo crear la copia: ' + cloneError.toString()),
+                        behavior: .floating,
+                        duration: const Duration(seconds: 8),
+                      ),
+                    );
+                  }
+                }
 
                 // Done saving
                 setState(() => _savingInProgress = false);
@@ -736,6 +787,21 @@ class _TransactionPageState extends State<TransactionPage>
         icon: const Icon(Icons.call_split),
       ),
     );
+
+    if (_tx.newTX) {
+      childs.add(
+        CheckboxListTile(
+          value: _cloneToOtherAccount,
+          onChanged: _savingInProgress
+              ? null
+              : (bool? value) => setState(() => _cloneToOtherAccount = value ?? false),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('Crear también en la otra cuenta'),
+          subtitle: const Text('Se copiará el mismo importe y los mismos datos del movimiento.'),
+        ),
+      );
+    }
 
     return childs;
   }

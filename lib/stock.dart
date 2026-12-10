@@ -7,10 +7,177 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stock/stock.dart';
 import 'package:waterflyiii/extensions.dart';
+import 'package:waterflyiii/offline_cache_client.dart';
+import 'package:waterflyiii/offline_transaction_store.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.enums.swagger.dart'
     as enums
     show TransactionTypeFilter;
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
+
+class _OfflineSearch {
+  _OfflineSearch();
+
+  DateTime? dateAfter;
+  DateTime? dateBefore;
+  String? accountId;
+  String? currency;
+  String? category;
+  String? budget;
+  String? bill;
+  bool noCategory = false;
+  bool noBudget = false;
+  bool noBill = false;
+  final List<String> tags = <String>[];
+  String freeText = '';
+
+  static _OfflineSearch parse(String input) {
+    final _OfflineSearch result = _OfflineSearch();
+    final StringBuffer remaining = StringBuffer();
+    int offset = 0;
+    final RegExp expression = RegExp(
+      r'([a-z_]+):(?:"([^"]*)"|(\S+))',
+      caseSensitive: false,
+    );
+    for (final RegExpMatch match in expression.allMatches(input)) {
+      remaining.write(input.substring(offset, match.start));
+      offset = match.end;
+      final String key = match.group(1)!.toLowerCase();
+      final String value = (match.group(2) ?? match.group(3) ?? '').trim();
+      switch (key) {
+        case 'date_after':
+          result.dateAfter = DateTime.tryParse(value);
+          break;
+        case 'date_before':
+          if (value.toLowerCase() == 'today') {
+            final DateTime today = DateTime.now();
+            result.dateBefore = DateTime(today.year, today.month, today.day);
+          } else {
+            result.dateBefore = DateTime.tryParse(value);
+          }
+          break;
+        case 'account_id':
+          result.accountId = value;
+          break;
+        case 'currency_is':
+          result.currency = value.toUpperCase();
+          break;
+        case 'category_is':
+          result.category = value;
+          break;
+        case 'has_no_category':
+          result.noCategory = value.toLowerCase() == 'true';
+          break;
+        case 'budget_is':
+          result.budget = value;
+          break;
+        case 'has_no_budget':
+          result.noBudget = value.toLowerCase() == 'true';
+          break;
+        case 'bill_is':
+          result.bill = value;
+          break;
+        case 'has_no_bill':
+          result.noBill = value.toLowerCase() == 'true';
+          break;
+        case 'tag_is':
+          result.tags.add(value);
+          break;
+        default:
+          remaining.write(match.group(0));
+      }
+      remaining.write(' ');
+    }
+    remaining.write(input.substring(offset));
+    result.freeText = remaining.toString().trim().toLowerCase();
+    return result;
+  }
+
+  bool matches(List<TransactionSplit> splits) {
+    if (splits.isEmpty) return false;
+    final DateTime date = DateTime(
+      splits.first.date.year,
+      splits.first.date.month,
+      splits.first.date.day,
+    );
+    if (dateAfter != null && date.isBefore(dateAfter!)) return false;
+    if (dateBefore != null && date.isAfter(dateBefore!)) return false;
+
+    if (accountId != null &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.sourceId == accountId || split.destinationId == accountId,
+        )) {
+      return false;
+    }
+    if (currency != null &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.currencyCode?.toUpperCase() == currency,
+        )) {
+      return false;
+    }
+    if (category != null &&
+        !splits.any(
+          (TransactionSplit split) => split.categoryName == category,
+        )) {
+      return false;
+    }
+    if (noCategory &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.categoryName == null || split.categoryName!.isEmpty,
+        )) {
+      return false;
+    }
+    if (budget != null &&
+        !splits.any((TransactionSplit split) => split.budgetName == budget)) {
+      return false;
+    }
+    if (noBudget &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.budgetName == null || split.budgetName!.isEmpty,
+        )) {
+      return false;
+    }
+    if (bill != null &&
+        !splits.any((TransactionSplit split) => split.billName == bill)) {
+      return false;
+    }
+    if (noBill &&
+        !splits.any(
+          (TransactionSplit split) =>
+              split.billName == null || split.billName!.isEmpty,
+        )) {
+      return false;
+    }
+    if (tags.isNotEmpty) {
+      final Set<String> transactionTags = splits
+          .expand((TransactionSplit split) => split.tags ?? const <String>[])
+          .toSet();
+      if (!transactionTags.containsAll(tags)) return false;
+    }
+    if (freeText.isNotEmpty) {
+      final String searchable = splits
+          .map(
+            (TransactionSplit split) => <String>[
+              split.description,
+              split.sourceName ?? '',
+              split.destinationName ?? '',
+              split.categoryName ?? '',
+              split.budgetName ?? '',
+              split.billName ?? '',
+              split.notes ?? '',
+              split.tags?.join(' ') ?? '',
+            ].join(' '),
+          )
+          .join(' ')
+          .toLowerCase();
+      if (!searchable.contains(freeText)) return false;
+    }
+    return true;
+  }
+}
 
 class TransStockRead {
   final List<TransactionRead> data;
@@ -28,6 +195,9 @@ class TransStockList {
 
 class TransStock with ChangeNotifier {
   final FireflyIii api;
+  final OfflineTransactionStore offlineStore;
+  final String offlineScope;
+  bool offlineOnly;
 
   late Stock<String, TransactionRead> _singleStock;
 
@@ -40,61 +210,244 @@ class TransStock with ChangeNotifier {
   final CachedSourceOfTruth<String, TransStockList> _listSoT =
       CachedSourceOfTruth<String, TransStockList>();
 
-  TransStock(this.api) {
+  TransStock(
+    this.api, {
+    required this.offlineStore,
+    required this.offlineScope,
+    this.offlineOnly = false,
+  }) {
     _singleStock = Stock<String, TransactionRead>(
-      fetcher: Fetcher.ofFuture<String, TransactionRead>(
-        (String id) => api
-            .v1TransactionsIdGet(id: id)
-            .then((Response<TransactionSingle> value) => value.body!.data),
-      ),
+      fetcher: Fetcher.ofFuture<String, TransactionRead>((String id) async {
+        if (offlineOnly) {
+          return _offlineTransactionById(
+            id,
+            StateError('Offline session uses the local transaction archive'),
+          );
+        }
+        try {
+          final Response<TransactionSingle> response = await api
+              .v1TransactionsIdGet(id: id);
+          if (!response.isSuccessful || response.body == null) {
+            throw StateError('Unable to load transaction $id');
+          }
+          if (OfflineCacheClient.didUseCache) {
+            return await _offlineTransactionById(
+              id,
+              StateError('Offline session uses the local transaction archive'),
+            );
+          }
+          return response.body!.data;
+        } catch (error) {
+          return _offlineTransactionById(id, error);
+        }
+      }),
       sourceOfTruth: _singleSoT,
     );
     _getStock = Stock<String, TransStockList>(
-      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) {
+      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
-        return api
-            .v1TransactionsGet(
-              xTraceId: query.xTraceId,
-              page: query.page,
-              limit: query.limit,
-              start: query.start,
-              end: query.end,
-              type: query.type,
-            )
-            .then<TransStockList>(_onAPIValue);
+        if (offlineOnly) {
+          return _onOfflineGetValue(
+            query,
+            StateError('Offline session uses the local transaction archive'),
+          );
+        }
+        try {
+          final Response<TransactionArray> response = await api
+              .v1TransactionsGet(
+                xTraceId: query.xTraceId,
+                page: query.page,
+                limit: query.limit,
+                start: query.start,
+                end: query.end,
+                type: query.type,
+              );
+          if (OfflineCacheClient.didUseCache) {
+            return await _onOfflineGetValue(
+              query,
+              StateError('Offline session uses the local transaction archive'),
+            );
+          }
+          return await _onAPIValue(response);
+        } catch (error) {
+          return _onOfflineGetValue(query, error);
+        }
       }),
       sourceOfTruth: _listSoT,
     );
     _getAccountStock = Stock<String, TransStockList>(
-      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) {
+      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
-        return api
-            .v1AccountsIdTransactionsGet(
-              xTraceId: query.xTraceId,
-              id: query.id,
-              page: query.page,
-              limit: query.limit,
-              start: query.start,
-              end: query.end,
-              type: query.type,
-            )
-            .then<TransStockList>(_onAPIValue);
+        if (offlineOnly) {
+          return _onOfflineGetValue(
+            query,
+            StateError('Offline session uses the local transaction archive'),
+            accountId: query.id,
+          );
+        }
+        try {
+          final Response<TransactionArray> response = await api
+              .v1AccountsIdTransactionsGet(
+                xTraceId: query.xTraceId,
+                id: query.id,
+                page: query.page,
+                limit: query.limit,
+                start: query.start,
+                end: query.end,
+                type: query.type,
+              );
+          if (OfflineCacheClient.didUseCache) {
+            return await _onOfflineGetValue(
+              query,
+              StateError('Offline session uses the local transaction archive'),
+              accountId: query.id,
+            );
+          }
+          return await _onAPIValue(response);
+        } catch (error) {
+          return _onOfflineGetValue(query, error, accountId: query.id);
+        }
       }),
       sourceOfTruth: _listSoT,
     );
     _getSearchStock = Stock<String, TransStockList>(
-      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) {
+      fetcher: Fetcher.ofFuture<String, TransStockList>((String id) async {
         final _getOptions query = .fromJson(jsonDecode(id));
-        return api
-            .v1SearchTransactionsGet(
-              xTraceId: query.xTraceId,
-              query: query.query,
-              page: query.page,
-              limit: query.limit,
-            )
-            .then<TransStockList>(_onAPIValue);
+        if (offlineOnly) {
+          return _onOfflineGetValue(
+            query,
+            StateError('Offline session uses the local transaction archive'),
+            searchQuery: query.query,
+          );
+        }
+        try {
+          final Response<TransactionArray> response = await api
+              .v1SearchTransactionsGet(
+                xTraceId: query.xTraceId,
+                query: query.query,
+                page: query.page,
+                limit: query.limit,
+              );
+          if (OfflineCacheClient.didUseCache) {
+            return await _onOfflineGetValue(
+              query,
+              StateError('Offline session uses the local transaction archive'),
+              searchQuery: query.query,
+            );
+          }
+          return await _onAPIValue(response);
+        } catch (error) {
+          return _onOfflineGetValue(query, error, searchQuery: query.query);
+        }
       }),
       sourceOfTruth: _listSoT,
+    );
+  }
+
+  void enableOfflineOnly() {
+    offlineOnly = true;
+  }
+
+  Future<TransactionRead> _offlineTransactionById(
+    String id,
+    Object originalError,
+  ) async {
+    final List<TransactionRead> archived = await offlineStore
+        .loadAllTransactions(scope: offlineScope);
+    for (final TransactionRead transaction in archived) {
+      if (transaction.id == id) return transaction;
+    }
+    throw originalError;
+  }
+
+  Future<TransStockList> _onOfflineGetValue(
+    _getOptions query,
+    Object originalError, {
+    String? accountId,
+    String? searchQuery,
+  }) async {
+    final List<TransactionRead> archived = await offlineStore
+        .loadAllTransactions(scope: offlineScope);
+    if (archived.isEmpty) {
+      throw originalError;
+    }
+
+    final _OfflineSearch? search =
+        searchQuery == null || searchQuery.trim().isEmpty
+        ? null
+        : _OfflineSearch.parse(searchQuery);
+    final List<TransactionRead> filtered = archived
+        .where((TransactionRead transaction) {
+          final List<TransactionSplit> splits =
+              transaction.attributes.transactions;
+          if (splits.isEmpty) return false;
+          if (accountId != null &&
+              !splits.any(
+                (TransactionSplit split) =>
+                    split.sourceId == accountId ||
+                    split.destinationId == accountId,
+              )) {
+            return false;
+          }
+          if (search != null && !search.matches(splits)) return false;
+
+          final String date = DateFormat(
+            'yyyy-MM-dd',
+            'en_US',
+          ).format(splits.first.date);
+          if (query.start != null && date.compareTo(query.start!) < 0) {
+            return false;
+          }
+          if (query.end != null && date.compareTo(query.end!) > 0) {
+            return false;
+          }
+          final String? typeFilter = query.type?.value;
+          if (typeFilter == null ||
+              typeFilter == 'all' ||
+              typeFilter == 'default') {
+            return true;
+          }
+          final Set<String> acceptedTypes = switch (typeFilter) {
+            'withdrawal' ||
+            'withdrawals' ||
+            'expense' => <String>{'withdrawal'},
+            'deposit' || 'deposits' || 'income' => <String>{'deposit'},
+            'transfer' || 'transfers' => <String>{'transfer'},
+            'opening_balance' => <String>{'opening balance'},
+            'reconciliation' => <String>{'reconciliation'},
+            'special' ||
+            'specials' => <String>{'opening balance', 'reconciliation'},
+            _ => <String>{typeFilter},
+          };
+          return splits.any(
+            (TransactionSplit split) =>
+                acceptedTypes.contains(split.type.value),
+          );
+        })
+        .toList(growable: false);
+
+    final int page = query.page ?? 1;
+    final int limit = query.limit ?? 50;
+    final int startIndex = (page - 1) * limit;
+    final int endIndex = (startIndex + limit).clamp(0, filtered.length).toInt();
+    final List<TransactionRead> pageItems = startIndex >= filtered.length
+        ? <TransactionRead>[]
+        : filtered.sublist(startIndex, endIndex);
+
+    for (final TransactionRead transaction in pageItems) {
+      await _singleSoT.write(transaction.id, transaction);
+    }
+
+    final Meta$Pagination pagination = Meta$Pagination(
+      total: filtered.length,
+      count: pageItems.length,
+      perPage: limit,
+      currentPage: page,
+      totalPages: filtered.isEmpty ? 1 : (filtered.length / limit).ceil(),
+    );
+    return TransStockList(
+      pageItems.map((TransactionRead transaction) => transaction.id).toList(),
+      pagination,
     );
   }
 

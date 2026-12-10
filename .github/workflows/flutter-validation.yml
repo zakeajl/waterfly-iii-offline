@@ -1,0 +1,65 @@
+name: Flutter validation and APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/offline-read-cache
+      - feature/independent-dual-account-app
+      - feature/clone-transactions-between-accounts
+  pull_request:
+    branches:
+      - master
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Read Flutter version
+        id: read_flutter_version
+        run: echo "VERSION=$(cat fastlane/metadata/android/flutter-version.txt)" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.read_flutter_version.outputs.VERSION }}
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-pub --no-fatal-infos
+      - name: Run tests
+        run: flutter test --no-pub
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Read Flutter version
+        id: read_flutter_version
+        run: echo "VERSION=$(cat fastlane/metadata/android/flutter-version.txt)" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.read_flutter_version.outputs.VERSION }}
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: waterfly-iii-offline-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
