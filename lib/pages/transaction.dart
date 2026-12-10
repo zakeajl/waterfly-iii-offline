@@ -492,6 +492,22 @@ class _TransactionPageState extends State<TransactionPage>
                 // Update stock
                 await stock!.setTransaction(newTX);
 
+                // Create an independent copy on the other Firefly III server.
+                if (_cloneToOtherAccount && _tx.newTX) {
+                  try {
+                    await context.read<FireflyService>().cloneTransactionToOtherAccount(_tx.toStore());
+                  } catch (cloneError, cloneStack) {
+                    log.severe('Original transaction saved, but cross-account copy failed', cloneError, cloneStack);
+                    msg.showSnackBar(
+                      SnackBar(
+                        content: Text('El movimiento se guardó aquí, pero no se pudo crear la copia: ' + cloneError.toString()),
+                        behavior: .floating,
+                        duration: const Duration(seconds: 8),
+                      ),
+                    );
+                  }
+                }
+
                 // Done saving
                 setState(() => _savingInProgress = false);
 
@@ -770,6 +786,21 @@ class _TransactionPageState extends State<TransactionPage>
         icon: const Icon(Icons.call_split),
       ),
     );
+
+    if (_tx.newTX) {
+      childs.add(
+        CheckboxListTile(
+          value: _cloneToOtherAccount,
+          onChanged: _savingInProgress
+              ? null
+              : (bool? value) => setState(() => _cloneToOtherAccount = value ?? false),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('Crear también en la otra cuenta'),
+          subtitle: const Text('Se copiará el mismo importe y los mismos datos del movimiento.'),
+        ),
+      );
+    }
 
     return childs;
   }
