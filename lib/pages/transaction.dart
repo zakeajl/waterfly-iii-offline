@@ -385,7 +385,8 @@ class _TransactionPageState extends State<TransactionPage>
     if (!confirmed || !mounted) return;
     setState(() => _savingInProgress = true);
     try {
-      final TransactionState copy = TransactionState.fromExisting(transaction, _tzHandler);
+      final TransactionState copy = TransactionState.fromExisting(transaction, _tzHandler, clone: true);
+      copy.date = _tzHandler.sTime(transaction.attributes.transactions.first.date).toLocal();
       try {
         await context.read<FireflyService>().cloneTransactionToOtherAccount(copy.toStore());
       } finally {
