@@ -6,6 +6,7 @@ on:
     branches:
       - feature/offline-read-cache
       - feature/independent-dual-account-app
+      - feature/clone-transactions-between-accounts
   pull_request:
     branches:
       - master
