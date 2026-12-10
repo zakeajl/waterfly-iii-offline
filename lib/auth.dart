@@ -781,6 +781,42 @@ class FireflyService with ChangeNotifier {
     }
   }
 
+  /// Creates an independent copy of a transaction on the other configured Firefly server.
+  Future<TransactionRead> cloneTransactionToOtherAccount(
+    TransactionStore transaction,
+  ) async {
+    final String targetAccountId = _currentAccountId == 'account_1'
+        ? 'account_2'
+        : 'account_1';
+    final AuthCredentials credentials = await readStoredCredentials(
+      accountId: targetAccountId,
+    );
+    if (credentials.host == null ||
+        credentials.host!.isEmpty ||
+        credentials.apiKey == null ||
+        credentials.apiKey!.isEmpty) {
+      throw StateError('La otra cuenta no está configurada.');
+    }
+
+    final AuthUser targetUser = await AuthUser.create(
+      credentials.host!,
+      credentials.apiKey!,
+      customHeaders: parseCustomHeaders(credentials.customHeader ?? ''),
+    );
+    final Response<TransactionSingle> response = await targetUser.api
+        .v1TransactionsPost(body: transaction);
+    if (!response.isSuccessful || response.body == null) {
+      String message = 'No se pudo crear la copia en la otra cuenta.';
+      try {
+        final ValidationErrorResponse validation = ValidationErrorResponse
+            .fromJson(json.decode(response.error.toString()));
+        message = validation.message ?? message;
+      } catch (_) {}
+      throw Exception(message);
+    }
+    return response.body!.data;
+  }
+
   Future<void> switchAccount(String accountId) async {
     if (!accountIds.contains(accountId)) {
       throw ArgumentError.value(accountId, 'accountId');
